@@ -29,7 +29,6 @@ public struct SUIImageView: View {
     @State private var isLoading = false
     @State private var hasError = false
     @State private var downloadTask: DownloadTask?
-    @State private var activeRequestID = UUID()
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -102,6 +101,7 @@ public struct SUIImageView: View {
                     onPress: onPressAction,
                     onLongPress: onLongPressAction
                 ))
+                .modifier(FillWidthAspectRatio(widthByHeightRatio: fillWidthAspectRatio))
                 .onChange(of: colorScheme) { newMode in
                     guard model.image?.isRemote == true else { return }
                     loadImage(for: newMode, completion: nil)
@@ -115,6 +115,22 @@ public struct SUIImageView: View {
 
     private var model: ImageViewPresentableModel {
         stateModel.model
+    }
+
+    private var activeRequestID: UUID {
+        get { stateModel.activeRequestID }
+        nonmutating set { stateModel.activeRequestID = newValue }
+    }
+
+    private var fillWidthAspectRatio: CGFloat? {
+        guard containerPresentation == .standard, model.stretchToContainerWidth == true else { return nil }
+        if let heightByWidthRatio = model.heightByWidthRatio {
+            return heightByWidthRatio > 0 ? 1 / heightByWidthRatio : nil
+        }
+        guard let size = (loadedImage ?? cachedRemoteImage(for: colorScheme))?.size,
+              size.width > 0,
+              size.height > 0 else { return nil }
+        return size.width / size.height
     }
 
     private var onPressAction: (() -> Void)? {
@@ -996,6 +1012,21 @@ private struct OptionalFrame: ViewModifier {
                 maxHeight: .infinity,
                 alignment: .center
             )
+        }
+    }
+}
+
+private struct FillWidthAspectRatio: ViewModifier {
+    let widthByHeightRatio: CGFloat?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let widthByHeightRatio {
+            content
+                .aspectRatio(widthByHeightRatio, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+        } else {
+            content
         }
     }
 }

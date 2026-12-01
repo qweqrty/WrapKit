@@ -23,6 +23,7 @@ public final class SUIImageViewStateModel: ObservableObject {
     @Published private(set) var model: ImageViewPresentableModel = .init()
     @Published private(set) var isHidden = false
     @Published private(set) var reloadToken = UUID()
+    var activeRequestID = UUID()
 
     private(set) var pendingCompletion: ((Image?) -> Void)?
     private let adapter: ImageViewOutputSwiftUIAdapter?
