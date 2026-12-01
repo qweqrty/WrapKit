@@ -220,11 +220,13 @@ final class SUITextInputEventProbeView: UIView {
         case .textField:
             guard let textField = window
                 .suiDescendants(of: UITextField.self)
+                .filter({ eventCoordinator.canAttach(toInputWith: $0.delegate) })
                 .suiNearest(to: center, in: window) else { return }
             eventCoordinator.attach(to: textField)
         case .textView:
             guard let textView = window
                 .suiDescendants(of: UITextView.self)
+                .filter({ eventCoordinator.canAttach(toInputWith: $0.delegate) })
                 .suiNearest(to: center, in: window) else { return }
             eventCoordinator.attach(to: textView)
         }
@@ -264,6 +266,11 @@ final class SUITextInputEventCoordinator: NSObject,
         self.nativeTextHandle = nativeTextHandle
         nativeTextHandle?.textField = textField
         updatePasteDelegate()
+    }
+
+    func canAttach(toInputWith delegate: AnyObject?) -> Bool {
+        guard let owner = delegate as? SUITextInputEventCoordinator else { return true }
+        return owner === self
     }
 
     func attach(to textField: UITextField) {
