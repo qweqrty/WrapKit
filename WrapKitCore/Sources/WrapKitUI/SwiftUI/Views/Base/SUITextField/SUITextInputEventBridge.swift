@@ -278,6 +278,11 @@ final class SUITextInputEventCoordinator: NSObject,
         originalPasteDelegate = textField.pasteDelegate
         textField.delegate = self
         updatePasteDelegate()
+        keepSecureTextOnNextEdit(in: textField)
+        DispatchQueue.main.async { [weak self, weak textField] in
+            guard let self, let textField, self.textField === textField else { return }
+            self.keepSecureTextOnNextEdit(in: textField)
+        }
     }
 
     func attach(to textView: UITextView) {
@@ -347,6 +352,21 @@ final class SUITextInputEventCoordinator: NSObject,
             notifyBackspaceAfterNativeMutation()
         }
         return shouldChange
+    }
+
+    func textFieldDidBeginEditing(_ textField: UITextField) {
+        originalTextFieldDelegate?.textFieldDidBeginEditing?(textField)
+        keepSecureTextOnNextEdit(in: textField)
+    }
+
+    private func keepSecureTextOnNextEdit(in textField: UITextField) {
+        guard textField.isFirstResponder,
+              textField.isSecureTextEntry,
+              let text = textField.text,
+              !text.isEmpty
+        else { return }
+        textField.text = ""
+        textField.insertText(text)
     }
 
     func textFieldDidChangeSelection(_ textField: UITextField) {
