@@ -501,6 +501,16 @@ final class CardViewSnapshotTests: XCTestCase {
         }
     }
     
+    func test_CardView_style_appliesHStackViewAlignmentAndDefaultsToCenter() {
+        let sut = CardView()
+
+        sut.display(style: makeDefaultStyle(hStackViewAlignment: .top))
+        XCTAssertEqual(sut.hStackView.alignment, .top)
+
+        sut.display(style: makeDefaultStyle())
+        XCTAssertEqual(sut.hStackView.alignment, .center)
+    }
+
     func test_CardView_with_trailingImage() {
         let snapshotName = "CARDVIEW_WITH_TRAILINGIMAGE"
         
@@ -1203,6 +1213,7 @@ extension CardViewSnapshotTests {
         vStacklayoutMargins: EdgeInsets = .init(top: 5, leading: 5, bottom: 5, trailing: 5),
         hStacklayoutMargins: EdgeInsets = .zero,
         hStackViewDistribution: StackViewDistribution = .fillEqually,
+        hStackViewAlignment: StackViewAlignment = .center,
         leadingTitleKeyTextColor: Color = .blue,
         titleKeyTextColor: Color = .brown,
         trailingTitleKeyTextColor: Color = .black,
@@ -1230,6 +1241,7 @@ extension CardViewSnapshotTests {
             vStacklayoutMargins: vStacklayoutMargins,
             hStacklayoutMargins: hStacklayoutMargins,
             hStackViewDistribution: hStackViewDistribution,
+            hStackViewAlignment: hStackViewAlignment,
             leadingTitleKeyTextColor: leadingTitleKeyTextColor,
             titleKeyTextColor: titleKeyTextColor,
             trailingTitleKeyTextColor: trailingTitleKeyTextColor,
@@ -1253,7 +1265,7 @@ extension CardViewSnapshotTests {
             secondaryTrailingImageLeadingSpacing: secondaryTrailingImageLeadingSpacing
         )
     }
-    
+
     func makeMultipleSubtitleRowStyle() -> CardViewPresentableModel.Style {
         return .init(
             backgroundColor: .systemRed,
