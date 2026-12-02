@@ -1,5 +1,7 @@
 #!/bin/bash
 
+set -euo pipefail
+
 # Set up project root
 PROJECT_ROOT=$(git rev-parse --show-toplevel)
 
@@ -25,6 +27,7 @@ sourcery \
     --sources "$SOURCES_PATH" \
     --templates "$TEMPLATE_PATH" \
     --output "$PROJECT_ROOT/scripts/Sourcery/Derived" \
+    --hideVersionHeader \
     $EXCLUDE_ARGS
 
 echo "Sourcery completed successfully."

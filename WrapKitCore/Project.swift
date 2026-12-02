@@ -11,6 +11,7 @@ let project = Project(
             bundleId: wrapKit.bundleId,
             deploymentTargets: .all,
             sources: [.glob("Sources/**", excluding: ["**/Project.swift", "**/*Tests.swift"])],
+            resources: ["Sources/Resources/PrivacyInfo.xcprivacy"],
             scripts: [Scripts.swiftlint],
             dependencies: [
                 .external(name: "Kingfisher"),
@@ -36,7 +37,7 @@ let project = Project(
             product: .app,
             bundleId: bundleId(for: "WrapKitTestHost"),
             deploymentTargets: .iOS("15.0"),
-            infoPlist: .default,
+            infoPlist: .extendingDefault(with: ["UILaunchScreen": .dictionary([:])]),
             sources: ["TestHost/**"],
             dependencies: []
         ),
@@ -51,6 +52,7 @@ let project = Project(
             dependencies: [
                 .target(name: wrapKitTestUtils.name),
                 .target(name: "WrapKitTestHost"),
+                .project(target: wrapKitGame.name, path: wrapKitGame.path),
                 .xctest
             ]
         )
