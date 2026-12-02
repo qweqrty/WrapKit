@@ -71,8 +71,10 @@ private struct NativeNavigationHeaderModifier: ViewModifier {
                     // An initially empty principal host otherwise keeps its zero height
                     // when a presenter supplies the center after loading completes.
                     ToolbarItem(id: "header-title-\(toolbarLayoutID)-\(centerLayoutID)", placement: .principal) {
-                        NativeNavigationHeaderTitle(state: state, style: style)
-                            .fixedSize(horizontal: false, vertical: true)
+                        NativeNavigationHeaderTitleWidthLayout {
+                            NativeNavigationHeaderTitle(state: state, style: style)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     if state.model.primeTrailingImage != nil && !state.primeTrailingButtonStateModel.isHidden {
                         ToolbarItem(id: "header-primary-\(toolbarLayoutID)", placement: .navigationBarTrailing) {
@@ -278,6 +280,34 @@ private struct NativeNavigationHeaderTitle: View {
             }
         }
         .lineLimit(style.numberOfLines == 0 ? nil : style.numberOfLines)
+    }
+}
+
+@available(iOS 16.0, *)
+private struct NativeNavigationHeaderTitleWidthLayout: Layout {
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let idealWidth = subview.sizeThatFits(.unspecified).width
+        let width = min(idealWidth, proposal.width ?? idealWidth)
+        let height = subview.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) {
+        subviews.first?.place(
+            at: CGPoint(x: bounds.midX, y: bounds.midY),
+            anchor: .center,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+        )
     }
 }
 
