@@ -220,11 +220,13 @@ final class SUITextInputEventProbeView: UIView {
         case .textField:
             guard let textField = window
                 .suiDescendants(of: UITextField.self)
+                .filter({ eventCoordinator.canAttach(toInputWith: $0.delegate) })
                 .suiNearest(to: center, in: window) else { return }
             eventCoordinator.attach(to: textField)
         case .textView:
             guard let textView = window
                 .suiDescendants(of: UITextView.self)
+                .filter({ eventCoordinator.canAttach(toInputWith: $0.delegate) })
                 .suiNearest(to: center, in: window) else { return }
             eventCoordinator.attach(to: textView)
         }
@@ -266,6 +268,11 @@ final class SUITextInputEventCoordinator: NSObject,
         updatePasteDelegate()
     }
 
+    func canAttach(toInputWith delegate: AnyObject?) -> Bool {
+        guard let owner = delegate as? SUITextInputEventCoordinator else { return true }
+        return owner === self
+    }
+
     func attach(to textField: UITextField) {
         guard self.textField !== textField else {
             refreshDelegate(on: textField)
@@ -278,6 +285,11 @@ final class SUITextInputEventCoordinator: NSObject,
         originalPasteDelegate = textField.pasteDelegate
         textField.delegate = self
         updatePasteDelegate()
+        keepSecureTextOnNextEdit(in: textField)
+        DispatchQueue.main.async { [weak self, weak textField] in
+            guard let self, let textField, self.textField === textField else { return }
+            self.keepSecureTextOnNextEdit(in: textField)
+        }
     }
 
     func attach(to textView: UITextView) {
@@ -347,6 +359,21 @@ final class SUITextInputEventCoordinator: NSObject,
             notifyBackspaceAfterNativeMutation()
         }
         return shouldChange
+    }
+
+    func textFieldDidBeginEditing(_ textField: UITextField) {
+        originalTextFieldDelegate?.textFieldDidBeginEditing?(textField)
+        keepSecureTextOnNextEdit(in: textField)
+    }
+
+    private func keepSecureTextOnNextEdit(in textField: UITextField) {
+        guard textField.isFirstResponder,
+              textField.isSecureTextEntry,
+              let text = textField.text,
+              !text.isEmpty
+        else { return }
+        textField.text = ""
+        textField.insertText(text)
     }
 
     func textFieldDidChangeSelection(_ textField: UITextField) {
