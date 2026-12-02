@@ -13,15 +13,18 @@ open class RemoteService<Request, Response>: Service {
     
     private let client: HTTPClient
     private let makeURLRequest: (Request) -> URLRequest?
+    private let mapTransportError: ((Error) -> ServiceError)?
     private let responseHandler: ResponseHandler?
     
     public init(
         client: HTTPClient,
         makeURLRequest: @escaping (Request) -> URLRequest?,
+        mapTransportError: ((Error) -> ServiceError)? = nil,
         responseHandler: ResponseHandler?
     ) {
         self.client = client
         self.makeURLRequest = makeURLRequest
+        self.mapTransportError = mapTransportError
         self.responseHandler = responseHandler
     }
     
@@ -43,6 +46,8 @@ open class RemoteService<Request, Response>: Service {
                     case .failure(let error):
                         if (error as? ServiceError) == .cancelled || (error as? URLError)?.code == .cancelled {
                             promise(.failure(.cancelled))
+                        } else if let mappedError = self?.mapTransportError?(error) {
+                            promise(.failure(mappedError))
                         } else if let error = error as NSError?,
                                   error.domain == NSURLErrorDomain && error.code == NSURLErrorNotConnectedToInternet {
                             promise(.failure(.connectivity))
