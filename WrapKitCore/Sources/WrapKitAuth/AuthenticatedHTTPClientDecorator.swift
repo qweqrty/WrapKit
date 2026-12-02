@@ -147,11 +147,9 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
     private let enrichRequestWithToken: EnrichRequestWithToken
     private let isAuthenticated: AuthenticationPolicy
     private let session: Session
-    private let allowsGuestRequests: Bool
 
     public var authenticationSession: Session { session }
 
-    /// With `allowsGuestRequests`, requests without an active token pass through unchanged.
     public init(
         decoratee: HTTPClient,
         accessTokenStorage: any Storage<String>,
@@ -161,8 +159,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         onNotAuthenticated: ((String?) -> Void)? = nil,
         enrichRequestWithToken: @escaping EnrichRequestWithToken,
         isAuthenticated: @escaping AuthenticationPolicy,
-        authenticationSession: Session = .shared,
-        allowsGuestRequests: Bool = false
+        authenticationSession: Session = .shared
     ) {
         self.decoratee = decoratee
         self.accessTokenStorage = accessTokenStorage
@@ -173,15 +170,11 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         self.enrichRequestWithToken = enrichRequestWithToken
         self.isAuthenticated = isAuthenticated
         self.session = authenticationSession
-        self.allowsGuestRequests = allowsGuestRequests
     }
 
     public func dispatch(_ request: URLRequest, completion: @escaping (HTTPClient.Result) -> Void) -> HTTPClientTask {
         let (sessionID, accessToken) = session.synchronized {
             (session.identifier, session.isActive ? accessTokenStorage.get() : nil)
-        }
-        if allowsGuestRequests, accessToken?.isEmpty ?? true {
-            return decoratee.dispatch(request, completion: completion)
         }
 
         let task = CompositeHTTPClientTask()

@@ -63,27 +63,6 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         XCTAssertEqual(onNotAuthenticatedCalled, 1)
     }
     
-    func test_dispatch_allowsGuestRequestsWithoutApplyingAuthenticationPolicy() {
-        let (sut, _, httpClientSpy, tokenRefresherSpy) = makeSUT(
-            isAuthenticated: { _ in
-                XCTFail("Guest requests must not evaluate the authentication policy")
-                return .needsRefresh(onErrorMessage: nil)
-            },
-            onNotAuthenticated: { _ in XCTFail("Guest requests must not trigger logout") },
-            allowsGuestRequests: true
-        )
-        var receivedStatus: Int?
-
-        sut.dispatch(URLRequest(url: URL(string: "http://test.com")!)) { result in
-            receivedStatus = (try? result.get())?.response.statusCode
-        }.resume()
-        httpClientSpy.completes(withStatusCode: 403, data: Data())
-
-        XCTAssertEqual(receivedStatus, 403)
-        XCTAssertNil(httpClientSpy.requestedURLRequests.first?.value(forHTTPHeaderField: "Authorization"))
-        XCTAssertEqual(tokenRefresherSpy.refreshCalledCount, 0)
-    }
-
     func test_dispatch_triggersOnNotAuthenticatedOnNeedsRefreshAndRefreshFailure() {
         var onNotAuthenticatedCalled = 0
         let (sut, storage, httpClientSpy, tokenRefresherSpy) = makeSUT(
@@ -837,7 +816,6 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         refreshStorage: InMemoryStorage<String> = InMemoryStorage<String>(),
         isAuthenticated: @escaping AuthenticatedHTTPClientDecorator.AuthenticationPolicy = { _ in .authenticated },
         onNotAuthenticated: ((String?) -> Void)? = nil,
-        allowsGuestRequests: Bool = false,
         queue: DispatchQueue = DispatchQueue(label: "com.wrapkit.tokenLock"),
         httpClientSpy: HTTPClientSpy = HTTPClientSpy(),
         file: StaticString = #file,
@@ -860,8 +838,7 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
                 req.setValue(token, forHTTPHeaderField: "Authorization")
                 return req
             },
-            isAuthenticated: isAuthenticated,
-            allowsGuestRequests: allowsGuestRequests
+            isAuthenticated: isAuthenticated
         )
         checkForMemoryLeaks(sut, file: file, line: line)
         checkForMemoryLeaks(storage, file: file, line: line)
