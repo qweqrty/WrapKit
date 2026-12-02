@@ -63,6 +63,27 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         XCTAssertEqual(onNotAuthenticatedCalled, 1)
     }
     
+    func test_dispatch_allowsGuestRequestsWithoutApplyingAuthenticationPolicy() {
+        let (sut, _, httpClientSpy, tokenRefresherSpy) = makeSUT(
+            isAuthenticated: { _ in
+                XCTFail("Guest requests must not evaluate the authentication policy")
+                return .needsRefresh(onErrorMessage: nil)
+            },
+            onNotAuthenticated: { _ in XCTFail("Guest requests must not trigger logout") },
+            allowsGuestRequests: true
+        )
+        var receivedStatus: Int?
+
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com")!)) { result in
+            receivedStatus = (try? result.get())?.response.statusCode
+        }.resume()
+        httpClientSpy.completes(withStatusCode: 403, data: Data())
+
+        XCTAssertEqual(receivedStatus, 403)
+        XCTAssertNil(httpClientSpy.requestedURLRequests.first?.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertEqual(tokenRefresherSpy.refreshCalledCount, 0)
+    }
+
     func test_dispatch_triggersOnNotAuthenticatedOnNeedsRefreshAndRefreshFailure() {
         var onNotAuthenticatedCalled = 0
         let (sut, storage, httpClientSpy, tokenRefresherSpy) = makeSUT(
@@ -201,6 +222,37 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         }
     }
     
+    func test_parallelExpiredRequests_useRefresherForFirstRequestURL() throws {
+        let selectedRefresher = TokenRefresherSpy()
+        var initiatingURLs: [URL] = []
+        let (sut, storage, httpClientSpy, defaultRefresher) = makeSUT(
+            makeTokenRefresherForURL: { url in
+                initiatingURLs.append(url)
+                return selectedRefresher
+            },
+            isAuthenticated: { _, response in
+                response.statusCode == 401 ? .needsRefresh(onErrorMessage: nil) : .authenticated
+            }
+        )
+        storage.set(model: "old_token")
+        let first = try XCTUnwrap(URL(string: "https://first.example/resource"))
+        let second = try XCTUnwrap(URL(string: "https://second.example/resource"))
+
+        sut.dispatch(URLRequest(url: first)) { _ in }.resume()
+        sut.dispatch(URLRequest(url: second)) { _ in }.resume()
+        httpClientSpy.completes(withStatusCode: 401, data: Data(), at: 1)
+        httpClientSpy.completes(withStatusCode: 401, data: Data(), at: 0)
+
+        XCTAssertEqual(initiatingURLs, [second])
+        XCTAssertEqual(selectedRefresher.refreshCalledCount, 1)
+        XCTAssertEqual(defaultRefresher.refreshCalledCount, 0)
+
+        selectedRefresher.complete(with: .success(Tokens(accessToken: "new_token")))
+        XCTAssertEqual(httpClientSpy.requestedURLs, [first, second, second, first])
+        httpClientSpy.completes(withStatusCode: 200, data: Data(), at: 2)
+        httpClientSpy.completes(withStatusCode: 200, data: Data(), at: 3)
+    }
+
     func test_dispatch_withAccessTokenAndSuccessfulRetryAfterTokenRefresh_completesSuccessfullyWithNewToken() {
         let tokenRefresherSpy = TokenRefresherSpy()
         let (sut, storage, httpClientSpy, _) = makeSUT(
@@ -780,10 +832,12 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
     // MARK: - Helpers
     private func makeSUT(
         tokenRefresher: TokenRefresherSpy = TokenRefresherSpy(),
+        makeTokenRefresherForURL: ((URL) -> TokenRefresher?)? = nil,
         storage: InMemoryStorage<String> = InMemoryStorage<String>(),
         refreshStorage: InMemoryStorage<String> = InMemoryStorage<String>(),
         isAuthenticated: @escaping AuthenticatedHTTPClientDecorator.AuthenticationPolicy = { _ in .authenticated },
         onNotAuthenticated: ((String?) -> Void)? = nil,
+        allowsGuestRequests: Bool = false,
         queue: DispatchQueue = DispatchQueue(label: "com.wrapkit.tokenLock"),
         httpClientSpy: HTTPClientSpy = HTTPClientSpy(),
         file: StaticString = #file,
@@ -799,13 +853,15 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
             accessTokenStorage: storage,
             refreshTokenStorage: refreshStorage,
             tokenRefresher: tokenRefresher,
+            makeTokenRefresherForURL: makeTokenRefresherForURL,
             onNotAuthenticated: onNotAuthenticated,
             enrichRequestWithToken: { request, token in
                 var req = request
                 req.setValue(token, forHTTPHeaderField: "Authorization")
                 return req
             },
-            isAuthenticated: isAuthenticated
+            isAuthenticated: isAuthenticated,
+            allowsGuestRequests: allowsGuestRequests
         )
         checkForMemoryLeaks(sut, file: file, line: line)
         checkForMemoryLeaks(storage, file: file, line: line)

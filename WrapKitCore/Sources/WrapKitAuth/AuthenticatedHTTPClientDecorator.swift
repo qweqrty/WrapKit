@@ -141,42 +141,52 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
     private let decoratee: HTTPClient
     private let accessTokenStorage: any Storage<String>
     private let refreshTokenStorage: any Storage<String>
-    private let tokenRefresher: TokenRefresher
+    private let tokenRefresher: TokenRefresher?
+    private let makeTokenRefresherForURL: ((URL) -> TokenRefresher?)?
     private let onNotAuthenticated: ((String?) -> Void)?
     private let enrichRequestWithToken: EnrichRequestWithToken
     private let isAuthenticated: AuthenticationPolicy
     private let session: Session
+    private let allowsGuestRequests: Bool
 
     public var authenticationSession: Session { session }
 
+    /// With `allowsGuestRequests`, requests without an active token pass through unchanged.
     public init(
         decoratee: HTTPClient,
         accessTokenStorage: any Storage<String>,
         refreshTokenStorage: any Storage<String>,
-        tokenRefresher: TokenRefresher,
+        tokenRefresher: TokenRefresher? = nil,
+        makeTokenRefresherForURL: ((URL) -> TokenRefresher?)? = nil,
         onNotAuthenticated: ((String?) -> Void)? = nil,
         enrichRequestWithToken: @escaping EnrichRequestWithToken,
         isAuthenticated: @escaping AuthenticationPolicy,
-        authenticationSession: Session = .shared
+        authenticationSession: Session = .shared,
+        allowsGuestRequests: Bool = false
     ) {
         self.decoratee = decoratee
         self.accessTokenStorage = accessTokenStorage
         self.refreshTokenStorage = refreshTokenStorage
         self.tokenRefresher = tokenRefresher
+        self.makeTokenRefresherForURL = makeTokenRefresherForURL
         self.onNotAuthenticated = onNotAuthenticated
         self.enrichRequestWithToken = enrichRequestWithToken
         self.isAuthenticated = isAuthenticated
         self.session = authenticationSession
+        self.allowsGuestRequests = allowsGuestRequests
     }
 
     public func dispatch(_ request: URLRequest, completion: @escaping (HTTPClient.Result) -> Void) -> HTTPClientTask {
+        let (sessionID, accessToken) = session.synchronized {
+            (session.identifier, session.isActive ? accessTokenStorage.get() : nil)
+        }
+        if allowsGuestRequests, accessToken?.isEmpty ?? true {
+            return decoratee.dispatch(request, completion: completion)
+        }
+
         let task = CompositeHTTPClientTask()
         let result = AuthenticationCompletion(completion)
-        let snapshot = session.synchronized { () -> (UUID, String?) in
-            let token = session.isActive ? accessTokenStorage.get() : nil
-            return (session.identifier, token)
-        }
-        let registration = session.onInvalidation(of: snapshot.0) { [weak task] in
+        let registration = session.onInvalidation(of: sessionID) { [weak task] in
             task?.cancel()
             result.finish(.failure(ServiceError.cancelled))
         }
@@ -189,12 +199,12 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
             task?.finish()
         }
 
-        guard let token = snapshot.1, !token.isEmpty else {
+        guard let accessToken, !accessToken.isEmpty else {
             result.finish(.failure(ServiceError.internal))
-            handleUnauthenticated(message: nil, sessionID: snapshot.0, token: snapshot.1)
+            handleUnauthenticated(message: nil, sessionID: sessionID, token: accessToken)
             return task
         }
-        dispatch(request, token: token, sessionID: snapshot.0, canRefresh: true, task: task, result: result)
+        dispatch(request, token: accessToken, sessionID: sessionID, canRefresh: true, task: task, result: result)
         return task
     }
 
@@ -228,7 +238,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
                         self.handleUnauthenticated(message: message, sessionID: sessionID, token: token)
                         return
                     }
-                    self.refreshToken(for: token, sessionID: sessionID, message: message, completion: { [weak self, task] tokens in
+                    self.refreshToken(for: token, sessionID: sessionID, message: message, initiatingURL: request.url, completion: { [weak self, task] tokens in
                         guard let self, !task.isCancelled, !result.isFinished else { return }
                         guard let tokens else {
                             result.finish(.failure(ServiceError.internal))
@@ -247,7 +257,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         refreshToken(for: snapshot.1, sessionID: snapshot.0, message: message, completion: completion, compositeTask: compositeTask)
     }
 
-    public func refreshToken(for accessToken: String?, sessionID: UUID? = nil, message: String? = nil,
+    public func refreshToken(for accessToken: String?, sessionID: UUID? = nil, message: String? = nil, initiatingURL: URL? = nil,
                              completion: ((Tokens?) -> Void)?, compositeTask: CompositeHTTPClientTask) {
         let expectedSession = sessionID ?? session.identifier
         let result = AuthenticationCompletion<Tokens?> { completion?($0) }
@@ -274,7 +284,12 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
                 return
             }
             if session.refresh == nil {
-                let operation = Refresh(sessionID: expectedSession, accessToken: current, refreshToken: refreshTokenStorage.get(), refresher: tokenRefresher)
+                let requestRefresher = initiatingURL.flatMap { makeTokenRefresherForURL?($0) }
+                guard let refresher = requestRefresher ?? tokenRefresher else {
+                    shouldComplete = true
+                    return
+                }
+                let operation = Refresh(sessionID: expectedSession, accessToken: current, refreshToken: refreshTokenStorage.get(), refresher: refresher)
                 session.refresh = operation
                 start = operation
             }
