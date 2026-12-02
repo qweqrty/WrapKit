@@ -58,6 +58,10 @@ public extension String {
             documentAttributes: nil
         ) else { return nil }
 
+        if config?.trimsTrailingWhitespace == true {
+            attributed.removeTrailingWhitespacesAndNewlines()
+        }
+
         let whole = NSRange(location: 0, length: attributed.length)
 
         /// COLOR: если передали — ставим на весь текст
@@ -262,4 +266,18 @@ private func makeFont(from descriptor: FontDescriptor, size: CGFloat) -> Font? {
     #else
     return Font(descriptor: descriptor, size: size) /// optional
     #endif
+}
+
+private extension NSMutableAttributedString {
+    func removeTrailingWhitespacesAndNewlines() {
+        let string = self.string as NSString
+        var end = string.length
+        while end > 0,
+              let scalar = Unicode.Scalar(string.character(at: end - 1)),
+              CharacterSet.whitespacesAndNewlines.contains(scalar) {
+            end -= 1
+        }
+        guard end < string.length else { return }
+        deleteCharacters(in: NSRange(location: end, length: string.length - end))
+    }
 }
