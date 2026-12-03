@@ -421,11 +421,6 @@ run-sourcery:
 		exit 1; \
 	fi
 	
-	@echo "Running SwiftUI Adapter Sourcery from root..."
-	@if ! $(SOURCERY_ADAPTER_SCRIPT); then \
-		echo "Sourcery failed. Exiting..."; \
-		exit 1; \
-	fi
 	@echo "Running Spy Generator Sourcery from root..."
 	@if ! $(SOURCERY_SPY_SCRIPT); then \
 		echo "Sourcery Spy Generator failed. Exiting..."; \
