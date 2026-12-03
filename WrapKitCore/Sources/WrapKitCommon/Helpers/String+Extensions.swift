@@ -130,6 +130,14 @@ newDescriptor = newDescriptor.withSymbolicTraits(traits)
     }
 }
 
+public extension String {
+    func asDate(withFormat format: String) -> Date? {
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateFormat = format
+        return dateFormatter.date(from: self)
+    }
+}
+
 public extension Int {
     /// Converts milliseconds to Date
     var toDateFromMilliseconds: Date {
@@ -168,7 +176,6 @@ public extension Float {
         return date.toString(format: format, locale: locale)
     }
 }
-
 
 /// UIKit/AppKit differences)
 private func extractWeight(from descriptor: FontDescriptor) -> Font.Weight? {
