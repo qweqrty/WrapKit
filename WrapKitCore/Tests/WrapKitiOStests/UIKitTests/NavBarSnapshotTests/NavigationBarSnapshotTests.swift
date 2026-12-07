@@ -19,7 +19,7 @@ class NavigationBarSnapshotTests: XCTestCase {
         let (sut, _) = makeSUT()
         var callCount = 0
         let button = makeTrailingButton(on: sut) { callCount += 1 }
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         button?.sendActions(for: .touchUpInside)

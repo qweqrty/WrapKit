@@ -18,7 +18,7 @@ final class DiffableCollectionViewDataSourceTests: XCTestCase {
         let (sut, collectionView) = makeSUT()
         var callCount = 0
         sut.display(sections: makeTappableSections { callCount += 1 })
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         sut.collectionView(collectionView, didSelectItemAt: IndexPath(item: 0, section: 0))

@@ -25,7 +25,7 @@ final class ImageViewSnapshotTests: XCTestCase {
         let sut = ImageView()
         var callCount = 0
         sut.display(onPress: { callCount += 1 })
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         sut.didTap()

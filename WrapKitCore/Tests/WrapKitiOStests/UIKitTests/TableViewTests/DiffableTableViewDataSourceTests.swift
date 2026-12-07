@@ -20,7 +20,7 @@ final class DiffableTableViewDataSourceTests: XCTestCase {
         let sut = makeSUT(tableView: tableView)
         var callCount = 0
         sut.display(sections: makeTappableSections { callCount += 1 })
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         sut.tableView(tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
@@ -48,7 +48,7 @@ final class DiffableTableViewDataSourceTests: XCTestCase {
         var callCount = 0
         sut.display(sections: makeSections(["value"]))
         sut.display(trailingSwipeActionsForIndexPath: { _ in [.init(title: "Delete", onPress: { _ in callCount += 1 })] })
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         performFirstTrailingSwipeAction(sut, tableView: tableView)

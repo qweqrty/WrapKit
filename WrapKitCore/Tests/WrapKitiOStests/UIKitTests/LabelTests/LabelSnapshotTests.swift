@@ -23,7 +23,7 @@ final class LabelSnapshotTests: XCTestCase {
     func test_attributeOnTap_withTapThrottle_ignoresRepeatedTaps() {
         var callCount = 0
         let sut = makeTappableLabel { callCount += 1 }
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         _ = sut.gestureRecognizerShouldBegin(sut.tapGesture)

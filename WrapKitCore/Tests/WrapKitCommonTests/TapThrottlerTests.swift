@@ -73,12 +73,28 @@ final class TapThrottlerTests: XCTestCase {
         let clock = Clock()
         let sut = TapThrottler(currentTime: { clock.now })
         var callCount = 0
-        tapThrottle = 0.3
+        tapThrottle = 300
         addTeardownBlock { tapThrottle = 0 }
 
         sut.perform { callCount += 1 }
         sut.perform { callCount += 1 }
         tapThrottle = 0
+        sut.perform { callCount += 1 }
+
+        XCTAssertEqual(callCount, 2)
+    }
+
+    func test_perform_globalTapThrottle_isInMilliseconds() {
+        let clock = Clock()
+        let sut = TapThrottler(currentTime: { clock.now })
+        var callCount = 0
+        tapThrottle = 300
+        addTeardownBlock { tapThrottle = 0 }
+
+        sut.perform { callCount += 1 }
+        clock.now += 0.25
+        sut.perform { callCount += 1 }
+        clock.now += 0.125
         sut.perform { callCount += 1 }
 
         XCTAssertEqual(callCount, 2)

@@ -1,6 +1,6 @@
 import Foundation
 
-public var tapThrottle: TimeInterval = 0
+public var tapThrottle: Int = 0
 
 public final class TapThrottler {
     private let interval: () -> TimeInterval
@@ -8,7 +8,7 @@ public final class TapThrottler {
     private var lastTapTime: TimeInterval?
 
     public init(
-        interval: @escaping () -> TimeInterval = { tapThrottle },
+        interval: @escaping () -> TimeInterval = { TimeInterval(tapThrottle) / 1000 },
         currentTime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.interval = interval

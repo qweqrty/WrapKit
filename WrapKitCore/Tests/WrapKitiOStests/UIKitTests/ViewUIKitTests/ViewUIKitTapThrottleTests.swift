@@ -18,7 +18,7 @@ final class ViewUIKitTapThrottleTests: XCTestCase {
         let sut = ViewUIKit()
         var callCount = 0
         sut.onPress = { callCount += 1 }
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         sut.didTap()
@@ -33,7 +33,7 @@ final class ViewUIKitTapThrottleTests: XCTestCase {
         var callCount = 0
         first.onPress = { callCount += 1 }
         second.onPress = { callCount += 1 }
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         first.didTap()

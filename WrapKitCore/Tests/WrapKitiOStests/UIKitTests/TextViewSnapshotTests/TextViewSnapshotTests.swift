@@ -25,7 +25,7 @@ final class TextViewSnapshotTests: XCTestCase {
         let (sut, _) = makeSUT()
         var callCount = 0
         sut.onPress = { callCount += 1 }
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         sut.touchesEnded([], with: nil)

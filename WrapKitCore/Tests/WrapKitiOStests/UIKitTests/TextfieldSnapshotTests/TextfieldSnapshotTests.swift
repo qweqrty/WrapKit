@@ -27,7 +27,7 @@ final class TextfieldSnapshotTests: XCTestCase {
         var callCount = 0
         sut.onPress = { callCount += 1 }
         sut.frame = CGRect(x: 0, y: 0, width: 200, height: 40)
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         pressTwice(sut)

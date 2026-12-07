@@ -25,7 +25,7 @@ final class ButtonSnapshotTests: XCTestCase {
         let sut = Button()
         var callCount = 0
         sut.onPress = { callCount += 1 }
-        tapThrottle = 10
+        tapThrottle = 10_000
         addTeardownBlock { tapThrottle = 0 }
 
         sut.sendActions(for: .touchUpInside)
