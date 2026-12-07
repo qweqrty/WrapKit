@@ -443,6 +443,7 @@ open class Label: UILabel {
         gesture.delegate = self
         return gesture
     }()
+    let tapThrottler = TapThrottler()
     
     private var attributes: [TextAttributes] = [] {
         didSet {
@@ -508,7 +509,7 @@ extension Label: UIGestureRecognizerDelegate {
                 textAlignment: attribute.textAlignment ?? textAlignment,
                 inRange: range
             ), let onTap = attribute.onTap {
-                onTap()
+                tapThrottler.perform(onTap)
                 return true
             }
         }

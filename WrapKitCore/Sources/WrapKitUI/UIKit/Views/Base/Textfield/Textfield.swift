@@ -643,8 +643,10 @@ open class Textfield: UITextField {
 
             a11yLeadingProxy.accessibilityLabel = findA11yTitle(in: lv, fallback: "Leading")
             a11yLeadingProxy.activate = { [weak self] in
-                self?.leadingViewOnPress?()
-                onPress()
+                self?.tapThrottler.perform {
+                    self?.leadingViewOnPress?()
+                    onPress()
+                }
             }
             a11yLeadingProxy.accessibilityFrame =
                 UIAccessibility.convertToScreenCoordinates(lv.bounds, in: lv)
@@ -699,8 +701,10 @@ open class Textfield: UITextField {
 
             a11yTrailingProxy.accessibilityLabel = findA11yTitle(in: tv, fallback: "Trailing")
             a11yTrailingProxy.activate = { [weak self] in
-                self?.trailingViewOnPress?()
-                onPress()
+                self?.tapThrottler.perform {
+                    self?.trailingViewOnPress?()
+                    onPress()
+                }
             }
             a11yTrailingProxy.accessibilityFrame =
                 UIAccessibility.convertToScreenCoordinates(tv.bounds, in: tv)
@@ -884,6 +888,7 @@ open class Textfield: UITextField {
     
     private var isValidState = true
     private var isPressHandled = false
+    let tapThrottler = TapThrottler()
     private var previousA11ySpecifiers = ""
     private var frozenA11yValue: String?
     private var isClearButtonActive = true {
@@ -1103,7 +1108,7 @@ open class Textfield: UITextField {
         let isTouchInside = super.point(inside: point, with: event)
         if isTouchInside, !isPressHandled {
             isPressHandled = true
-            onPress?()
+            tapThrottler.perform(onPress)
             
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 self?.isPressHandled = false

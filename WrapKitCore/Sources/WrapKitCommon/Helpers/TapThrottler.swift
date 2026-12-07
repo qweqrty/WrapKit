@@ -1,0 +1,27 @@
+import Foundation
+
+public var tapThrottle: TimeInterval = 0
+
+public final class TapThrottler {
+    private let interval: () -> TimeInterval
+    private let currentTime: () -> TimeInterval
+    private var lastTapTime: TimeInterval?
+
+    public init(
+        interval: @escaping () -> TimeInterval = { tapThrottle },
+        currentTime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) {
+        self.interval = interval
+        self.currentTime = currentTime
+    }
+
+    public func perform(_ action: (() -> Void)?) {
+        guard let action else { return }
+        let now = currentTime()
+        if let lastTapTime, now - lastTapTime < interval() {
+            return
+        }
+        lastTapTime = now
+        action()
+    }
+}

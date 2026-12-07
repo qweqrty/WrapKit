@@ -5,11 +5,35 @@
 //  Created by Urmatbek Marat Uulu on 11/11/25.
 //
 
-import WrapKit
+@testable import WrapKit
 import WrapKitTestUtils
 import XCTest
 
 final class CardViewSnapshotTests: XCTestCase {
+    func test_onPress_withoutTapThrottle_firesEveryTap() {
+        let sut = CardView()
+        var callCount = 0
+        sut.display(onPress: { callCount += 1 })
+
+        sut.didTap()
+        sut.didTap()
+
+        XCTAssertEqual(callCount, 2)
+    }
+
+    func test_onPress_withTapThrottle_ignoresRepeatedTaps() {
+        let sut = CardView()
+        var callCount = 0
+        sut.display(onPress: { callCount += 1 })
+        tapThrottle = 10
+        addTeardownBlock { tapThrottle = 0 }
+
+        sut.didTap()
+        sut.didTap()
+
+        XCTAssertEqual(callCount, 1)
+    }
+
     
     private let image = Image(systemName: "star.fill")
     private let secondImage = Image(systemName: "star")

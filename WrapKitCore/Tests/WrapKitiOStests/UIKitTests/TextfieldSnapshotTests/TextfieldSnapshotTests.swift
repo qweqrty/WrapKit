@@ -11,6 +11,39 @@ import WrapKitTestUtils
 import XCTest
 
 final class TextfieldSnapshotTests: XCTestCase {
+    func test_onPress_withoutTapThrottle_firesEveryTap() {
+        let (sut, _) = makeSUT()
+        var callCount = 0
+        sut.onPress = { callCount += 1 }
+        sut.frame = CGRect(x: 0, y: 0, width: 200, height: 40)
+
+        pressTwice(sut)
+
+        XCTAssertEqual(callCount, 2)
+    }
+
+    func test_onPress_withTapThrottle_ignoresRepeatedTaps() {
+        let (sut, _) = makeSUT()
+        var callCount = 0
+        sut.onPress = { callCount += 1 }
+        sut.frame = CGRect(x: 0, y: 0, width: 200, height: 40)
+        tapThrottle = 10
+        addTeardownBlock { tapThrottle = 0 }
+
+        pressTwice(sut)
+
+        XCTAssertEqual(callCount, 1)
+    }
+
+    private func pressTwice(_ sut: Textfield) {
+        let center = CGPoint(x: sut.bounds.midX, y: sut.bounds.midY)
+        _ = sut.point(inside: center, with: nil)
+        let pressGuardReset = expectation(description: "Press guard reset")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { pressGuardReset.fulfill() }
+        wait(for: [pressGuardReset], timeout: 1)
+        _ = sut.point(inside: center, with: nil)
+    }
+
     func test_chunkedField_modelIdentifierReachesEditableInputOnRedisplay() {
         let (textField, _) = makeSUT()
         let sut = ChunkedTextField(count: 6, appearance: textField.appearance)

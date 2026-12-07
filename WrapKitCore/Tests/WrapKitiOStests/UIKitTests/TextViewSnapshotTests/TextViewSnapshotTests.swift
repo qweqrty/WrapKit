@@ -10,6 +10,30 @@ import XCTest
 import WrapKitTestUtils
 
 final class TextViewSnapshotTests: XCTestCase {
+    func test_onPress_withoutTapThrottle_firesEveryTap() {
+        let (sut, _) = makeSUT()
+        var callCount = 0
+        sut.onPress = { callCount += 1 }
+
+        sut.touchesEnded([], with: nil)
+        sut.touchesEnded([], with: nil)
+
+        XCTAssertEqual(callCount, 2)
+    }
+
+    func test_onPress_withTapThrottle_ignoresRepeatedTaps() {
+        let (sut, _) = makeSUT()
+        var callCount = 0
+        sut.onPress = { callCount += 1 }
+        tapThrottle = 10
+        addTeardownBlock { tapThrottle = 0 }
+
+        sut.touchesEnded([], with: nil)
+        sut.touchesEnded([], with: nil)
+
+        XCTAssertEqual(callCount, 1)
+    }
+
     func test_Textview_default_state() {
         let snapshotName = "TEXTVIEW_DEFAULT_STATE"
         

@@ -487,7 +487,8 @@ open class Button: UIButton {
 
     var currentAnimator: UIViewPropertyAnimator?
     public var currentImageEnum: ImageEnum?
-    
+    let tapThrottler = TapThrottler()
+
     public var onPress: (() -> Void)? {
         didSet {
             removeTarget(self, action: #selector(onTap), for: .touchUpInside)
@@ -724,7 +725,7 @@ open class Button: UIButton {
     }
     
     @objc private func onTap() {
-        onPress?()
+        tapThrottler.perform(onPress)
     }
     
     open override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

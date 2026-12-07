@@ -12,6 +12,7 @@ open class Textview: UITextView, UITextViewDelegate {
     public var leadingViewOnPress: (() -> Void)? { didSet { applyAccessibility() } }
     public var trailingViewOnPress: (() -> Void)? { didSet { applyAccessibility() } }
     public var onPress: (() -> Void)? { didSet { applyAccessibility() } }
+    let tapThrottler = TapThrottler()
     public var onPaste: ((String?) -> Void)? { didSet { applyAccessibility() } }
     public var nextTextfield: UIResponder? = nil { didSet { returnKeyType = nextTextfield == nil ? .done : .next } }
     public var onBecomeFirstResponder: (() -> Void)? { didSet { applyAccessibility() } }
@@ -135,7 +136,7 @@ open class Textview: UITextView, UITextViewDelegate {
     // If you don't want this behaviour for TextView, remove it.
     open override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesEnded(touches, with: event)
-        onPress?()
+        tapThrottler.perform(onPress)
     }
     
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -442,12 +443,12 @@ private extension Textview {
     }
 
     @objc func a11yTapLeading() -> Bool {
-        leadingViewOnPress?()
+        tapThrottler.perform(leadingViewOnPress)
         return true
     }
 
     @objc func a11yTapTrailing() -> Bool {
-        trailingViewOnPress?()
+        tapThrottler.perform(trailingViewOnPress)
         return true
     }
 }

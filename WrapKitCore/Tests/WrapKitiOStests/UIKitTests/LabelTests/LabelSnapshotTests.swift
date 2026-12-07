@@ -10,6 +10,35 @@ import XCTest
 import WrapKitTestUtils
 
 final class LabelSnapshotTests: XCTestCase {
+    func test_attributeOnTap_withoutTapThrottle_firesEveryTap() {
+        var callCount = 0
+        let sut = makeTappableLabel { callCount += 1 }
+
+        _ = sut.gestureRecognizerShouldBegin(sut.tapGesture)
+        _ = sut.gestureRecognizerShouldBegin(sut.tapGesture)
+
+        XCTAssertEqual(callCount, 2)
+    }
+
+    func test_attributeOnTap_withTapThrottle_ignoresRepeatedTaps() {
+        var callCount = 0
+        let sut = makeTappableLabel { callCount += 1 }
+        tapThrottle = 10
+        addTeardownBlock { tapThrottle = 0 }
+
+        _ = sut.gestureRecognizerShouldBegin(sut.tapGesture)
+        _ = sut.gestureRecognizerShouldBegin(sut.tapGesture)
+
+        XCTAssertEqual(callCount, 1)
+    }
+
+    private func makeTappableLabel(onTap: @escaping () -> Void) -> Label {
+        let sut = Label(frame: CGRect(x: 0, y: 0, width: 300, height: 40))
+        sut.display(model: .attributes([TextAttributes(text: "Tappable text", onTap: onTap)]))
+        sut.layoutIfNeeded()
+        return sut
+    }
+
 
     func test_labelOutput_defaultWidth_preservesCallerMeasurementAcrossTextAndLayoutChanges() {
         let label = Label(font: .systemFont(ofSize: 18))

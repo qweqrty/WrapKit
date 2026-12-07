@@ -183,6 +183,7 @@ public final class NavigationItemHeaderOutput: HeaderOutput {
         return view
     }
     private var buttons: [Button?] = [nil, nil, nil]
+    let tapThrottler = TapThrottler()
     private var buttonTitleColors: [UIColor?] = [nil, nil, nil]
     private var buttonImages: [UIImage?] = [nil, nil, nil]
     private var buttonEnabled = [true, true, true]
@@ -353,7 +354,7 @@ public final class NavigationItemHeaderOutput: HeaderOutput {
             let action = UIAction(
                 title: model.title?.model?.text ?? "",
                 image: image
-            ) { _ in (model.onPress ?? model.leadingImage?.onPress)?() }
+            ) { [weak self] _ in self?.tapThrottler.perform(model.onPress ?? model.leadingImage?.onPress) }
             let nativeItem: UIBarButtonItem
             if let title = model.title?.model?.text, !title.isEmpty {
                 let button = AdaptiveHeaderButton(
@@ -460,8 +461,8 @@ public final class NavigationItemHeaderOutput: HeaderOutput {
         if !hasCustomButtonStyle[index], button.height == nil, button.width == nil, button.spacing == nil,
            button.image == nil || button.title == nil {
             let model = button
-            let action = UIAction(title: model.title ?? model.accessibility?.label ?? "", image: model.image) { _ in
-                model.onPress?()
+            let action = UIAction(title: model.title ?? model.accessibility?.label ?? "", image: model.image) { [weak self] _ in
+                self?.tapThrottler.perform(model.onPress)
             }
             let native = UIBarButtonItem(primaryAction: action)
             // Expose the item, not UIKit's image-only fallback without its identifier.

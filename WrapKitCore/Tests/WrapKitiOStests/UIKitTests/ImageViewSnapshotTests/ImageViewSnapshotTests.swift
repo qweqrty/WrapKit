@@ -10,6 +10,30 @@ import XCTest
 import WrapKitTestUtils
 
 final class ImageViewSnapshotTests: XCTestCase {
+    func test_onPress_withoutTapThrottle_firesEveryTap() {
+        let sut = ImageView()
+        var callCount = 0
+        sut.display(onPress: { callCount += 1 })
+
+        sut.didTap()
+        sut.didTap()
+
+        XCTAssertEqual(callCount, 2)
+    }
+
+    func test_onPress_withTapThrottle_ignoresRepeatedTaps() {
+        let sut = ImageView()
+        var callCount = 0
+        sut.display(onPress: { callCount += 1 })
+        tapThrottle = 10
+        addTeardownBlock { tapThrottle = 0 }
+
+        sut.didTap()
+        sut.didTap()
+
+        XCTAssertEqual(callCount, 1)
+    }
+
     
     private let light = ImageSnapshotFixture.light.urlString
     private let dark = ImageSnapshotFixture.dark.urlString

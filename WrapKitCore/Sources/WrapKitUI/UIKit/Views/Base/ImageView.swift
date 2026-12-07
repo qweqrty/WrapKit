@@ -351,6 +351,7 @@ open class ImageView: UIImageView {
     public var currentAnimator: UIViewPropertyAnimator?
     public var currentImageEnum: ImageEnum?
     internal var downloadTask: DownloadTask?
+    let tapThrottler = TapThrottler()
 
     open override var image: UIImage? {
         get {
@@ -494,8 +495,8 @@ open class ImageView: UIImageView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    @objc private func didTap() {
-        onPress?()
+    @objc func didTap() {
+        tapThrottler.perform(onPress)
     }
 
     @objc private func didLongPress(_ gesture: UILongPressGestureRecognizer) {
