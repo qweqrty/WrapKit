@@ -15,6 +15,11 @@ public final class TapThrottler {
         self.currentTime = currentTime
     }
 
+    public func throttled(_ action: (() -> Void)?) -> (() -> Void)? {
+        guard let action else { return nil }
+        return { [weak self] in self?.perform(action) }
+    }
+
     public func perform(_ action: (() -> Void)?) {
         guard let action else { return }
         let now = currentTime()

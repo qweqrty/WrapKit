@@ -481,7 +481,7 @@ open class CardView: ViewUIKit {
 
         a11yProxy.accessibilityIdentifier = accessibilityIdentifier
         a11yProxy.accessibilityLabel = accessibilityTextSummary() ?? "Card"
-        a11yProxy.activate = { [weak self] in self?.tapThrottler.perform(self?.onPress) }
+        a11yProxy.activate = { [weak self] in self?.onPress?() }
 
         if onLongPress != nil {
             let action = UIAccessibilityCustomAction(

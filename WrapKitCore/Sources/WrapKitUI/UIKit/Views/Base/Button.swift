@@ -493,6 +493,7 @@ open class Button: UIButton {
         didSet {
             removeTarget(self, action: #selector(onTap), for: .touchUpInside)
             guard onPress != nil else { return }
+            onPress = tapThrottler.throttled(onPress)
             addTarget(self, action: #selector(onTap), for: .touchUpInside)
         }
     }
@@ -725,7 +726,7 @@ open class Button: UIButton {
     }
     
     @objc private func onTap() {
-        tapThrottler.perform(onPress)
+        onPress?()
     }
     
     open override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

@@ -217,6 +217,7 @@ open class ViewUIKit: UIView {
         didSet {
             removeGestureRecognizer(tapGestureRecognizer)
             guard onPress != nil else { return }
+            onPress = tapThrottler.throttled(onPress)
             addGestureRecognizer(tapGestureRecognizer)
         }
     }
@@ -266,7 +267,7 @@ open class ViewUIKit: UIView {
                 break
             }
         }
-        tapThrottler.perform(onPress)
+        onPress?()
     }
 
     @objc private func didLongPress(_ gesture: UILongPressGestureRecognizer) {

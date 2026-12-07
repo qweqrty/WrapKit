@@ -643,10 +643,8 @@ open class Textfield: UITextField {
 
             a11yLeadingProxy.accessibilityLabel = findA11yTitle(in: lv, fallback: "Leading")
             a11yLeadingProxy.activate = { [weak self] in
-                self?.tapThrottler.perform {
-                    self?.leadingViewOnPress?()
-                    onPress()
-                }
+                self?.leadingViewOnPress?()
+                onPress()
             }
             a11yLeadingProxy.accessibilityFrame =
                 UIAccessibility.convertToScreenCoordinates(lv.bounds, in: lv)
@@ -701,10 +699,8 @@ open class Textfield: UITextField {
 
             a11yTrailingProxy.accessibilityLabel = findA11yTitle(in: tv, fallback: "Trailing")
             a11yTrailingProxy.activate = { [weak self] in
-                self?.tapThrottler.perform {
-                    self?.trailingViewOnPress?()
-                    onPress()
-                }
+                self?.trailingViewOnPress?()
+                onPress()
             }
             a11yTrailingProxy.accessibilityFrame =
                 UIAccessibility.convertToScreenCoordinates(tv.bounds, in: tv)
@@ -931,18 +927,25 @@ open class Textfield: UITextField {
     
     public var leadingViewOnPress: (() -> Void)? {
         didSet {
+            leadingViewOnPress = tapThrottler.throttled(leadingViewOnPress)
             leadingView?.onPress = leadingViewOnPress
             invalidateA11y()
         }
     }
     public var trailingViewOnPress: (() -> Void)? {
         didSet {
+            trailingViewOnPress = tapThrottler.throttled(trailingViewOnPress)
             trailingView?.onPress = trailingViewOnPress
             invalidateA11y()
         }
     }
-    
-    public var onPress: (() -> Void)? { didSet { invalidateA11y() } }
+
+    public var onPress: (() -> Void)? {
+        didSet {
+            onPress = tapThrottler.throttled(onPress)
+            invalidateA11y()
+        }
+    }
     public var onPaste: ((String?) -> Void)? { didSet { invalidateA11y() } }
     public var nextTextfield: UIResponder? = nil { didSet { returnKeyType = nextTextfield == nil ? .done : .next } }
     public var onBecomeFirstResponder: (() -> Void)? { didSet { invalidateA11y() } }
@@ -1108,7 +1111,7 @@ open class Textfield: UITextField {
         let isTouchInside = super.point(inside: point, with: event)
         if isTouchInside, !isPressHandled {
             isPressHandled = true
-            tapThrottler.perform(onPress)
+            onPress?()
             
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 self?.isPressHandled = false

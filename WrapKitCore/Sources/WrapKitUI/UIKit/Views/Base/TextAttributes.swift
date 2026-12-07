@@ -68,7 +68,7 @@ public struct TextAttributes: HashableWithReflection, Equatable {
     public let leadingImageBounds: CGRect
     public let trailingImage: Image?
     public let trailingImageBounds: CGRect
-    public let onTap: (() -> Void)?
+    public internal(set) var onTap: (() -> Void)?
     var range: NSRange?
     
     public static func == (lhs: Self, rhs: Self) -> Bool {

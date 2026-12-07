@@ -388,6 +388,7 @@ open class ImageView: UIImageView {
         didSet {
             removeGestureRecognizer(tapGestureRecognizer)
             guard onPress != nil else { return }
+            onPress = tapThrottler.throttled(onPress)
             addGestureRecognizer(tapGestureRecognizer)
         }
     }
@@ -496,7 +497,7 @@ open class ImageView: UIImageView {
     }
 
     @objc func didTap() {
-        tapThrottler.perform(onPress)
+        onPress?()
     }
 
     @objc private func didLongPress(_ gesture: UILongPressGestureRecognizer) {
