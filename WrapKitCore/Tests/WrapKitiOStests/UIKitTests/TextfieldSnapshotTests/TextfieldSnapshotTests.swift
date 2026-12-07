@@ -105,7 +105,6 @@ final class TextfieldSnapshotTests: XCTestCase {
         }
     }
     
-    // TODO: - Doent show clear button
     func test_TextView_clearButtonActive() {
         let snapshotName = "TEXTVIEW_CLEABUTTONACTIVE"
         
@@ -147,7 +146,76 @@ final class TextfieldSnapshotTests: XCTestCase {
             assertFail(snapshot: container.snapshot(for: .iPhone(style: .dark)), named: "iOS18.5_\(snapshotName)_DARK")
         }
     }
-    
+
+    // MARK: - Clear button after programmatic text
+    func test_Textfield_clearButton_visibleAfterDisplayModelWithMaskedText() {
+        let snapshotName = "TEXTFIELD_CLEAR_BUTTON_MASKED_TEXT_FROM_MODEL"
+
+        // GIVEN
+        let mask = Mask(format: [
+            .literal("+"),
+            .literal("7"),
+            .literal(" "),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .literal(" "),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits)
+        ])
+        let clearButton = makeIcon(systemName: "xmark.circle.fill")
+        let (sut, container) = makeSUT(trailingView: .clear(trailingView: clearButton))
+
+        // WHEN
+        sut.display(model: .init(text: "123456", mask: .init(mask: mask, maskColor: .lightGray)))
+
+        // THEN - должно показать: +7 123 456 и clear-кнопку
+        XCTAssertFalse(clearButton.isHidden)
+        if #available(iOS 26, *) {
+            assert(snapshot: container.snapshot(for: .iPhone(style: .light)), named: "iOS26_\(snapshotName)_LIGHT")
+            assert(snapshot: container.snapshot(for: .iPhone(style: .dark)), named: "iOS26_\(snapshotName)_DARK")
+        } else {
+            assert(snapshot: container.snapshot(for: .iPhone(style: .light)), named: "iOS18.5_\(snapshotName)_LIGHT")
+            assert(snapshot: container.snapshot(for: .iPhone(style: .dark)), named: "iOS18.5_\(snapshotName)_DARK")
+        }
+    }
+
+    func test_Textfield_clearButton_hiddenAfterRedisplayWithEmptyText() {
+        let snapshotName = "TEXTFIELD_CLEAR_BUTTON_HIDDEN_AFTER_EMPTY_REDISPLAY"
+
+        // GIVEN
+        let mask = Mask(format: [
+            .literal("+"),
+            .literal("7"),
+            .literal(" "),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .literal(" "),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits)
+        ])
+        let clearButton = makeIcon(systemName: "xmark.circle.fill")
+        let (sut, container) = makeSUT(trailingView: .clear(trailingView: clearButton))
+        sut.display(model: .init(text: "123456", mask: .init(mask: mask, maskColor: .lightGray)))
+        XCTAssertFalse(clearButton.isHidden, "Precondition: clear button is visible for non-empty text")
+
+        // WHEN
+        sut.display(model: .init(text: nil, mask: .init(mask: mask, maskColor: .lightGray)))
+
+        // THEN - должно показать только маску +7 ### ### без clear-кнопки
+        XCTAssertTrue(clearButton.isHidden)
+        if #available(iOS 26, *) {
+            assert(snapshot: container.snapshot(for: .iPhone(style: .light)), named: "iOS26_\(snapshotName)_LIGHT")
+            assert(snapshot: container.snapshot(for: .iPhone(style: .dark)), named: "iOS26_\(snapshotName)_DARK")
+        } else {
+            assert(snapshot: container.snapshot(for: .iPhone(style: .light)), named: "iOS18.5_\(snapshotName)_LIGHT")
+            assert(snapshot: container.snapshot(for: .iPhone(style: .dark)), named: "iOS18.5_\(snapshotName)_DARK")
+        }
+    }
+
     // MARK: - display(trailingSymbol:) tests
     func test_Textfield_trailing_symbol_with_mask() {
         let snapshotName = "TEXTFIELD_TRAILING_SYMBOL"

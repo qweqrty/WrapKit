@@ -435,6 +435,7 @@ extension Textfield: TextInputOutput {
         guard currentText != newText else { return }
 
         self.text = newText
+        didChangeTextClear?(newText) // Программная установка текста не шлёт .editingChanged — синхронизируем clear-кнопку вручную
         previousA11ySpecifiers = maskedTextfieldDelegate?.onlySpecifiersIfMaskedText ?? ""
         invalidateA11y()
     }
