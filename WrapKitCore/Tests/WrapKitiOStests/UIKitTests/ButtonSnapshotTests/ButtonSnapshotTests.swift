@@ -10,6 +10,30 @@ import XCTest
 import WrapKitTestUtils
 
 final class ButtonSnapshotTests: XCTestCase {
+    func test_onPress_withoutTapThrottle_firesEveryTap() {
+        let sut = Button()
+        var callCount = 0
+        sut.onPress = { callCount += 1 }
+
+        sut.sendActions(for: .touchUpInside)
+        sut.sendActions(for: .touchUpInside)
+
+        XCTAssertEqual(callCount, 2)
+    }
+
+    func test_onPress_withTapThrottle_ignoresRepeatedTaps() {
+        let sut = Button()
+        var callCount = 0
+        sut.onPress = { callCount += 1 }
+        tapThrottle = 10_000
+        addTeardownBlock { tapThrottle = 0 }
+
+        sut.sendActions(for: .touchUpInside)
+        sut.sendActions(for: .touchUpInside)
+
+        XCTAssertEqual(callCount, 1)
+    }
+
     func test_buttonOutput_default_state() {
         let snapshotName = "BUTTON_DEFAULT_STATE"
         

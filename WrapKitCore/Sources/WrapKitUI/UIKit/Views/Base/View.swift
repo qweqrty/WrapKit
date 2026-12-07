@@ -154,6 +154,7 @@ open class ViewUIKit: UIView {
     }
     
     public var animations: Set<Animation> = [] { didSet { applyAnimations() } }
+    let tapThrottler = TapThrottler()
     private lazy var gradientBorderLayer = makeGradientBorderLayer()
     private var gradientBorderColors: [UIColor] = []
     private var isObservingApplicationLifecycle = false
@@ -216,6 +217,7 @@ open class ViewUIKit: UIView {
         didSet {
             removeGestureRecognizer(tapGestureRecognizer)
             guard onPress != nil else { return }
+            onPress = tapThrottler.throttled(onPress)
             addGestureRecognizer(tapGestureRecognizer)
         }
     }
@@ -240,7 +242,7 @@ open class ViewUIKit: UIView {
         return recognizer
     }()
 
-    @objc private func didTap() {
+    @objc func didTap() {
         // Play the animations corresponding to the current set of animations
         animations.forEach { animation in
             switch animation {
@@ -384,7 +386,7 @@ open class ViewUIKit: UIView {
         guard let items = tooltipModel?.items, items.indices.contains(index) else { return }
         let item = items[index]
         isTooltipItemActionTriggered = true
-        item.onTap()
+        tapThrottler.perform(item.onTap)
     }
 
     @objc private func handleTooltipTap(_ gestureRecognizer: UITapGestureRecognizer) {
@@ -574,7 +576,7 @@ extension ViewUIKit: UIEditMenuInteractionDelegate {
             UIAction(title: item.title) { [weak self] _ in
                 guard let self else { return }
                 self.isTooltipItemActionTriggered = true
-                item.onTap()
+                self.tapThrottler.perform(item.onTap)
             }
         }
         return UIMenu(children: menuItems)

@@ -91,6 +91,7 @@ open class ToastView: UIView {
     private lazy var panGesture = UIPanGestureRecognizer(target: self, action: #selector(handlePanGesture))
     private lazy var longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPressGesture))
     private var hideTimer: Timer?
+    private var stayOnTopLink: CADisplayLink?
     private var remainingTime: TimeInterval? = nil
     public var shadowColor: UIColor?
     public var onDismiss: (() -> Void)?
@@ -183,6 +184,29 @@ open class ToastView: UIView {
         if let shadowColor {
             dropShadow(shadowColor: shadowColor)
         }
+    }
+
+    open override func willMove(toSuperview newSuperview: UIView?) {
+        super.willMove(toSuperview: newSuperview)
+        guard newSuperview == nil else { return }
+        stopStayingOnTop()
+    }
+
+    private func startStayingOnTop() {
+        stopStayingOnTop()
+        let link = CADisplayLink(target: self, selector: #selector(stayOnTop))
+        link.add(to: .main, forMode: .common)
+        stayOnTopLink = link
+    }
+
+    private func stopStayingOnTop() {
+        stayOnTopLink?.invalidate()
+        stayOnTopLink = nil
+    }
+
+    @objc private func stayOnTop() {
+        guard let superview, let topView = superview.subviews.last, topView !== self, !(topView is ToastView) else { return }
+        superview.bringSubviewToFront(self)
     }
 
     private func setupConstraints() {
@@ -304,6 +328,7 @@ open class ToastView: UIView {
             window = tempWindow
         }
         window.addSubview(self)
+        startStayingOnTop()
         translatesAutoresizingMaskIntoConstraints = false
         switch position {
         case .top:

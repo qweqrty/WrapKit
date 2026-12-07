@@ -487,11 +487,13 @@ open class Button: UIButton {
 
     var currentAnimator: UIViewPropertyAnimator?
     public var currentImageEnum: ImageEnum?
-    
+    let tapThrottler = TapThrottler()
+
     public var onPress: (() -> Void)? {
         didSet {
             removeTarget(self, action: #selector(onTap), for: .touchUpInside)
             guard onPress != nil else { return }
+            onPress = tapThrottler.throttled(onPress)
             addTarget(self, action: #selector(onTap), for: .touchUpInside)
         }
     }

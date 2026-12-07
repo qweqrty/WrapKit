@@ -59,6 +59,7 @@ public struct SUILabelView: View, Animatable {
     }
     
     @StateObject private var displayLinkManager = SUIDisplayLinkManager()
+    @State private var tapThrottler = TapThrottler()
     
     public var body: some View {
         switch model.model {
@@ -267,7 +268,7 @@ public struct SUILabelView: View, Animatable {
             .modify { if #available(iOS 15, macOS 12, tvOS 15, watchOS 8, *) {
                 $0.environment(\.openURL, OpenURLAction { url in
                     if let id = url.host {
-                        attributes.first(where: { $0.id == id })?.onTap?()
+                        tapThrottler.perform(attributes.first(where: { $0.id == id })?.onTap)
                     }
                     return .discarded
                 })

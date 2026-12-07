@@ -4,6 +4,42 @@ import XCTest
 import UIKit
 
 class NavigationBarSnapshotTests: XCTestCase {
+    func test_trailingButtonOnPress_withoutTapThrottle_firesEveryTap() {
+        let (sut, _) = makeSUT()
+        var callCount = 0
+        let button = makeTrailingButton(on: sut) { callCount += 1 }
+
+        button?.sendActions(for: .touchUpInside)
+        button?.sendActions(for: .touchUpInside)
+
+        XCTAssertEqual(callCount, 2)
+    }
+
+    func test_trailingButtonOnPress_withTapThrottle_ignoresRepeatedTaps() {
+        let (sut, _) = makeSUT()
+        var callCount = 0
+        let button = makeTrailingButton(on: sut) { callCount += 1 }
+        tapThrottle = 10_000
+        addTeardownBlock { tapThrottle = 0 }
+
+        button?.sendActions(for: .touchUpInside)
+        button?.sendActions(for: .touchUpInside)
+
+        XCTAssertEqual(callCount, 1)
+    }
+
+    private func makeTrailingButton(on sut: UINavigationBar, onPress: @escaping () -> Void) -> Button? {
+        sut.display(style: Self.headerStyle(backgroundColor: .red))
+        sut.display(tertiaryTrailingImage: .init(
+            title: "Image",
+            image: UIImage(systemName: "star.fill"),
+            onPress: onPress
+        ))
+        let button = findView(Button.self, in: sut.topItem?.rightBarButtonItems?.first?.customView)
+        XCTAssertNotNil(button)
+        return button
+    }
+
     func test_navigationBar_glassButton_keepsSettledColorAcrossThemeChanges() throws {
         guard #available(iOS 26, *) else { throw XCTSkip("Native button glass requires iOS 26") }
         let (sut, container) = makeSUT()

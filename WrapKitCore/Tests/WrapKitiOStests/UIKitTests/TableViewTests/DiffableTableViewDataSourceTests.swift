@@ -3,6 +3,74 @@ import UIKit
 import XCTest
 
 final class DiffableTableViewDataSourceTests: XCTestCase {
+    func test_onTapCell_withoutTapThrottle_firesEveryTap() {
+        let tableView = UITableView()
+        let sut = makeSUT(tableView: tableView)
+        var callCount = 0
+        sut.display(sections: makeTappableSections { callCount += 1 })
+
+        sut.tableView(tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+        sut.tableView(tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+
+        XCTAssertEqual(callCount, 2)
+    }
+
+    func test_onTapCell_withTapThrottle_ignoresRepeatedTaps() {
+        let tableView = UITableView()
+        let sut = makeSUT(tableView: tableView)
+        var callCount = 0
+        sut.display(sections: makeTappableSections { callCount += 1 })
+        tapThrottle = 10_000
+        addTeardownBlock { tapThrottle = 0 }
+
+        sut.tableView(tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+        sut.tableView(tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+
+        XCTAssertEqual(callCount, 1)
+    }
+
+    func test_swipeActionOnPress_withoutTapThrottle_firesEveryTap() {
+        let tableView = UITableView()
+        let sut = makeSUT(tableView: tableView)
+        var callCount = 0
+        sut.display(sections: makeSections(["value"]))
+        sut.display(trailingSwipeActionsForIndexPath: { _ in [.init(title: "Delete", onPress: { _ in callCount += 1 })] })
+
+        performFirstTrailingSwipeAction(sut, tableView: tableView)
+        performFirstTrailingSwipeAction(sut, tableView: tableView)
+
+        XCTAssertEqual(callCount, 2)
+    }
+
+    func test_swipeActionOnPress_withTapThrottle_ignoresRepeatedTaps() {
+        let tableView = UITableView()
+        let sut = makeSUT(tableView: tableView)
+        var callCount = 0
+        sut.display(sections: makeSections(["value"]))
+        sut.display(trailingSwipeActionsForIndexPath: { _ in [.init(title: "Delete", onPress: { _ in callCount += 1 })] })
+        tapThrottle = 10_000
+        addTeardownBlock { tapThrottle = 0 }
+
+        performFirstTrailingSwipeAction(sut, tableView: tableView)
+        performFirstTrailingSwipeAction(sut, tableView: tableView)
+
+        XCTAssertEqual(callCount, 1)
+    }
+
+    private func makeTappableSections(onTap: @escaping () -> Void) -> [TableSection<Void, String, Void>] {
+        [.init(cells: [.init(accessibilityIdentifier: "cell-0", cell: "value", onTap: { _, _ in onTap() })])]
+    }
+
+    private func performFirstTrailingSwipeAction(
+        _ sut: DiffableTableViewDataSource<Void, String, Void>,
+        tableView: UITableView
+    ) {
+        let action = sut.tableView(tableView, trailingSwipeActionsConfigurationForRowAt: IndexPath(row: 0, section: 0))?.actions.first
+        XCTAssertNotNil(action)
+        guard let action else { return }
+        action.handler(action, UIView()) { _ in }
+    }
+
     func test_display_coalescesSynchronousUpdatesAndReloadsLatestSections() {
         let tableView = ReloadTrackingTableView()
         let sut = makeSUT(tableView: tableView)

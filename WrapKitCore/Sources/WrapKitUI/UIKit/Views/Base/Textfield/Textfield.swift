@@ -884,6 +884,7 @@ open class Textfield: UITextField {
     
     private var isValidState = true
     private var isPressHandled = false
+    let tapThrottler = TapThrottler()
     private var previousA11ySpecifiers = ""
     private var frozenA11yValue: String?
     private var isClearButtonActive = true {
@@ -926,18 +927,25 @@ open class Textfield: UITextField {
     
     public var leadingViewOnPress: (() -> Void)? {
         didSet {
+            leadingViewOnPress = tapThrottler.throttled(leadingViewOnPress)
             leadingView?.onPress = leadingViewOnPress
             invalidateA11y()
         }
     }
     public var trailingViewOnPress: (() -> Void)? {
         didSet {
+            trailingViewOnPress = tapThrottler.throttled(trailingViewOnPress)
             trailingView?.onPress = trailingViewOnPress
             invalidateA11y()
         }
     }
-    
-    public var onPress: (() -> Void)? { didSet { invalidateA11y() } }
+
+    public var onPress: (() -> Void)? {
+        didSet {
+            onPress = tapThrottler.throttled(onPress)
+            invalidateA11y()
+        }
+    }
     public var onPaste: ((String?) -> Void)? { didSet { invalidateA11y() } }
     public var nextTextfield: UIResponder? = nil { didSet { returnKeyType = nextTextfield == nil ? .done : .next } }
     public var onBecomeFirstResponder: (() -> Void)? { didSet { invalidateA11y() } }
