@@ -679,7 +679,7 @@ open class Textfield: UITextField {
 
             a11yClearProxy.accessibilityLabel = "Clear" // при желании локализуешь
             a11yClearProxy.activate = { [weak self] in
-                guard let self else { return }
+                guard let self, self.isEnabledForEditing else { return }
                 self.text = ""
                 self.sendActions(for: .editingChanged)
                 self.trailingView?.isHidden = true
@@ -839,7 +839,7 @@ open class Textfield: UITextField {
     }
 
     var isClearActionAvailable: Bool {
-        guard isClearButtonActive else { return false }
+        guard isClearButtonActive, isEnabledForEditing, isUserInteractionEnabled else { return false }
         guard trailingView != nil else { return false }
         let current = (delegate as? MaskedTextfieldDelegate)?.onlySpecifiersIfMaskedText ?? (text ?? "")
         return !current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -856,6 +856,7 @@ open class Textfield: UITextField {
     }
 
     @objc func a11yClear() -> Bool {
+        guard isEnabledForEditing, isUserInteractionEnabled else { return false }
         text = ""
         sendActions(for: .editingChanged)
         trailingView?.isHidden = true
@@ -904,6 +905,7 @@ open class Textfield: UITextField {
             if !isEnabledForEditing {
                 _  = resignFirstResponder()
             }
+            didChangeTextClear?(text)
             invalidateA11y()
         }
     }
@@ -1051,7 +1053,7 @@ open class Textfield: UITextField {
             didChangeTextClear = { [weak self] text in
                 guard self?.isClearButtonActive ?? true else { return }
                 let txt = self?.maskedTextfieldDelegate?.onlySpecifiersIfMaskedText ?? text ?? ""
-                self?.trailingView?.isHidden = txt.isEmpty
+                self?.trailingView?.isHidden = txt.isEmpty || !(self?.isEnabledForEditing ?? true)
                 self?.invalidateA11y()
             }
             self.trailingView = trailingView
@@ -1068,19 +1070,19 @@ open class Textfield: UITextField {
     private func setupTrailingClearAction(trailingView: ViewUIKit?, isActive: Bool = true) {
         trailingView?.allSubviews.forEach {
             ($0 as? ViewUIKit)?.onPress = { [weak self] in
-                guard isActive else { return }
+                guard isActive, self?.isEnabledForEditing == true else { return }
                 self?.text = ""
                 self?.sendActions(for: .editingChanged)
                 trailingView?.isHidden = true
             }
             ($0 as? ImageView)?.onPress = { [weak self] in
-                guard isActive else { return }
+                guard isActive, self?.isEnabledForEditing == true else { return }
                 self?.text = ""
                 self?.sendActions(for: .editingChanged)
                 trailingView?.isHidden = true
             }
             ($0 as? Button)?.onPress = { [weak self] in
-                guard isActive else { return }
+                guard isActive, self?.isEnabledForEditing == true else { return }
                 self?.text = ""
                 self?.sendActions(for: .editingChanged)
                 trailingView?.isHidden = true

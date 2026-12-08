@@ -216,6 +216,110 @@ final class TextfieldSnapshotTests: XCTestCase {
         }
     }
 
+    // MARK: - Clear button on field locked for editing
+    func test_Textfield_clearButton_hiddenWhenLockedAfterProgrammaticText() {
+        let snapshotName = "TEXTFIELD_CLEAR_BUTTON_HIDDEN_WHEN_LOCKED"
+
+        // GIVEN - презентер выставил текст, clear-кнопка видна
+        let mask = Mask(format: [
+            .literal("+"),
+            .literal("7"),
+            .literal(" "),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .literal(" "),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits)
+        ])
+        let clearButton = makeIcon(systemName: "xmark.circle.fill")
+        let (sut, container) = makeSUT(trailingView: .clear(trailingView: clearButton))
+        sut.display(model: .init(text: "123456", mask: .init(mask: mask, maskColor: .lightGray)))
+        XCTAssertFalse(clearButton.isHidden, "Precondition: clear button is visible for non-empty text")
+
+        // WHEN - презентер блокирует поле
+        sut.display(isEnabledForEditing: false)
+
+        // THEN - должно показать: +7 123 456 без clear-кнопки
+        XCTAssertTrue(clearButton.isHidden)
+        XCTAssertEqual(sut.maskedTextfieldDelegate?.onlySpecifiersIfMaskedText, "123456")
+        if #available(iOS 26, *) {
+            assert(snapshot: container.snapshot(for: .iPhone(style: .light)), named: "iOS26_\(snapshotName)_LIGHT")
+            assert(snapshot: container.snapshot(for: .iPhone(style: .dark)), named: "iOS26_\(snapshotName)_DARK")
+        } else {
+            assert(snapshot: container.snapshot(for: .iPhone(style: .light)), named: "iOS18.5_\(snapshotName)_LIGHT")
+            assert(snapshot: container.snapshot(for: .iPhone(style: .dark)), named: "iOS18.5_\(snapshotName)_DARK")
+        }
+    }
+
+    func test_Textfield_clearButton_appearsWhenLockedFieldIsUnlocked() {
+        // GIVEN - поле заблокировано до установки текста
+        let mask = Mask(format: [
+            .literal("+"),
+            .literal("7"),
+            .literal(" "),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .literal(" "),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits)
+        ])
+        let clearButton = makeIcon(systemName: "xmark.circle.fill")
+        let (sut, _) = makeSUT(trailingView: .clear(trailingView: clearButton))
+        sut.display(isEnabledForEditing: false)
+
+        // WHEN - в заблокированное поле приходит текст
+        sut.display(model: .init(text: "123456", mask: .init(mask: mask, maskColor: .lightGray)))
+
+        // THEN - clear-кнопки нет
+        XCTAssertTrue(clearButton.isHidden, "Locked field must not show clear button")
+
+        // WHEN - поле разблокировали
+        sut.display(isEnabledForEditing: true)
+
+        // THEN - clear-кнопка появилась
+        XCTAssertFalse(clearButton.isHidden)
+    }
+
+    func test_Textfield_clearButtonTap_keepsTextOfLockedField() {
+        // GIVEN - заблокированное поле с текстом, презентер принудительно показал clear-кнопку
+        let mask = Mask(format: [
+            .literal("+"),
+            .literal("7"),
+            .literal(" "),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .literal(" "),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits),
+            .specifier(placeholder: "#", allowedCharacters: .decimalDigits)
+        ])
+        let clearIcon = ImageView(image: UIImage(systemName: "xmark.circle.fill"), tintColor: .systemGray)
+        let clearButton = clearIcon.wrappedInView()
+        let (sut, _) = makeSUT(trailingView: .clear(trailingView: clearButton))
+        var changedTexts = [String?]()
+        sut.display(model: .init(
+            text: "123456",
+            mask: .init(mask: mask, maskColor: .lightGray),
+            isEnabledForEditing: false,
+            didChangeText: [{ changedTexts.append($0) }]
+        ))
+        sut.display(trailingViewIsHidden: false)
+        XCTAssertNotNil(clearIcon.onPress, "Precondition: clear action is attached to the icon")
+
+        // WHEN - пользователь нажимает clear-кнопку
+        clearIcon.onPress?()
+
+        // THEN - текст на месте, изменение текста не отправлено
+        XCTAssertEqual(sut.maskedTextfieldDelegate?.onlySpecifiersIfMaskedText, "123456")
+        XCTAssertTrue(changedTexts.isEmpty)
+        XCTAssertFalse(clearButton.isHidden)
+    }
+
     // MARK: - display(trailingSymbol:) tests
     func test_Textfield_trailing_symbol_with_mask() {
         let snapshotName = "TEXTFIELD_TRAILING_SYMBOL"
