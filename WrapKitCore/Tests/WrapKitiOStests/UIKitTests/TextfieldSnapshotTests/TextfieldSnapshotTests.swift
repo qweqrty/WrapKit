@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import WrapKit
+@testable import WrapKit
 import WrapKitTestUtils
 import XCTest
 
@@ -318,6 +318,126 @@ final class TextfieldSnapshotTests: XCTestCase {
         XCTAssertEqual(sut.maskedTextfieldDelegate?.onlySpecifiersIfMaskedText, "123456")
         XCTAssertTrue(changedTexts.isEmpty)
         XCTAssertFalse(clearButton.isHidden)
+    }
+
+    // MARK: - VoiceOver Clear only for .clear trailing view
+    func test_Textfield_customTrailingView_voiceOverReachesOwnButtonInsteadOfClear() {
+        // GIVEN - поле пароля с .custom-кнопкой «глазок» и введённым текстом
+        let eyeIcon = ImageView(image: UIImage(systemName: "eye"), tintColor: .systemGray)
+        eyeIcon.accessibilityLabel = "Show password"
+        var eyePressCount = 0
+        eyeIcon.onPress = { eyePressCount += 1 }
+        let eyeButton = eyeIcon.wrappedInView()
+        let (sut, container) = makeSUT(trailingView: .custom(trailingView: eyeButton))
+        // поле в окне, как в приложении: без окна hit test не пересчитывает координаты
+        let window = UIWindow(frame: container.bounds)
+        window.addSubview(container)
+        defer { container.removeFromSuperview() }
+        sut.display(text: "secret")
+        container.layoutIfNeeded()
+
+        // WHEN - VoiceOver собирает элементы поля
+        let elements = (0..<sut.accessibilityElementCount()).compactMap { sut.accessibilityElement(at: $0) as? UIAccessibilityElement }
+        let eyeElement = elements.first { $0.accessibilityLabel == "Show password" }
+
+        // THEN - «Clear» нет, кнопка доступна как она сама, в том числе при ощупывании
+        XCTAssertFalse(elements.contains { $0.accessibilityLabel == "Clear" })
+        XCTAssertNotNil(eyeElement)
+        if #available(iOS 18.0, *) {
+            let eyeCenter = sut.convert(CGPoint(x: eyeButton.bounds.midX, y: eyeButton.bounds.midY), from: eyeButton)
+            let touched = sut.accessibilityHitTest(eyeCenter, event: nil) as? UIAccessibilityElement
+            XCTAssertEqual(touched?.accessibilityLabel, "Show password")
+        }
+
+        // WHEN - двойной тап по кнопке
+        _ = eyeElement?.accessibilityActivate()
+
+        // THEN - сработало действие кнопки, текст и кнопка на месте
+        XCTAssertEqual(eyePressCount, 1)
+        XCTAssertEqual(sut.text, "secret")
+        XCTAssertFalse(eyeButton.isHidden)
+    }
+
+    func test_Textfield_customTrailingView_voiceOverClearActionUnavailable() {
+        // GIVEN - поле с .custom-кнопкой и введённым текстом
+        let eyeButton = makeIcon(systemName: "eye")
+        let (sut, _) = makeSUT(trailingView: .custom(trailingView: eyeButton))
+        sut.display(text: "secret")
+
+        // THEN - ротор VoiceOver не предлагает «Clear»
+        XCTAssertFalse(sut.isClearActionAvailable)
+
+        // WHEN - действие «Clear» всё же вызвано
+        let didClear = sut.a11yClear()
+
+        // THEN - текст и кнопка на месте
+        XCTAssertFalse(didClear)
+        XCTAssertEqual(sut.text, "secret")
+        XCTAssertFalse(eyeButton.isHidden)
+    }
+
+    func test_Textfield_clearTrailingView_voiceOverClearErasesText() {
+        // GIVEN - поле с clear-кнопкой и текстом
+        let clearButton = makeIcon(systemName: "xmark.circle.fill")
+        let (sut, container) = makeSUT(trailingView: .clear(trailingView: clearButton))
+        // поле в окне, как в приложении: без окна hit test не пересчитывает координаты
+        let window = UIWindow(frame: container.bounds)
+        window.addSubview(container)
+        defer { container.removeFromSuperview() }
+        sut.display(text: "123456")
+        container.layoutIfNeeded()
+        XCTAssertFalse(clearButton.isHidden, "Precondition: clear button is visible for non-empty text")
+
+        // WHEN - VoiceOver собирает элементы поля
+        let elements = (0..<sut.accessibilityElementCount()).compactMap { sut.accessibilityElement(at: $0) as? UIAccessibilityElement }
+        let clearElement = elements.first { $0.accessibilityLabel == "Clear" }
+
+        // THEN - «Clear» есть среди элементов и в роторе, ощупывание крестика находит «Clear»
+        XCTAssertNotNil(clearElement)
+        XCTAssertTrue(sut.isClearActionAvailable)
+        if #available(iOS 18.0, *) {
+            let clearCenter = sut.convert(CGPoint(x: clearButton.bounds.midX, y: clearButton.bounds.midY), from: clearButton)
+            let touched = sut.accessibilityHitTest(clearCenter, event: nil) as? UIAccessibilityElement
+            XCTAssertEqual(touched?.accessibilityLabel, "Clear")
+        }
+
+        // WHEN - двойной тап по «Clear»
+        _ = clearElement?.accessibilityActivate()
+
+        // THEN - текст стёрт, крестик спрятан
+        XCTAssertEqual(sut.text, "")
+        XCTAssertTrue(clearButton.isHidden)
+    }
+
+    func test_Textfield_clearTrailingView_voiceOverClearKeepsTextOfNonInteractiveField() {
+        // GIVEN - поле с clear-кнопкой и текстом, VoiceOver уже нашёл «Clear»
+        let clearButton = makeIcon(systemName: "xmark.circle.fill")
+        let (sut, container) = makeSUT(trailingView: .clear(trailingView: clearButton))
+        // поле в окне, как в приложении: без окна hit test не пересчитывает координаты
+        let window = UIWindow(frame: container.bounds)
+        window.addSubview(container)
+        defer { container.removeFromSuperview() }
+        sut.display(text: "123456")
+        container.layoutIfNeeded()
+        let elements = (0..<sut.accessibilityElementCount()).compactMap { sut.accessibilityElement(at: $0) as? UIAccessibilityElement }
+        let clearElement = elements.first { $0.accessibilityLabel == "Clear" }
+        XCTAssertNotNil(clearElement, "Precondition: VoiceOver offers Clear")
+
+        // WHEN - презентер делает поле неинтерактивным
+        sut.display(isUserInteractionEnabled: false)
+
+        // THEN - ощупывание крестика не находит «Clear»
+        if #available(iOS 18.0, *) {
+            let clearCenter = sut.convert(CGPoint(x: clearButton.bounds.midX, y: clearButton.bounds.midY), from: clearButton)
+            let touched = sut.accessibilityHitTest(clearCenter, event: nil) as? UIAccessibilityElement
+            XCTAssertNotEqual(touched?.accessibilityLabel, "Clear")
+        }
+
+        // WHEN - двойной тап по найденному ранее «Clear»
+        _ = clearElement?.accessibilityActivate()
+
+        // THEN - текст на месте
+        XCTAssertEqual(sut.text, "123456")
     }
 
     // MARK: - display(trailingSymbol:) tests
