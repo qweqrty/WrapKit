@@ -435,6 +435,7 @@ extension Textfield: TextInputOutput {
         guard currentText != newText else { return }
 
         self.text = newText
+        didChangeTextClear?(newText) // Программная установка текста не шлёт .editingChanged — синхронизируем clear-кнопку вручную
         previousA11ySpecifiers = maskedTextfieldDelegate?.onlySpecifiersIfMaskedText ?? ""
         invalidateA11y()
     }
@@ -673,12 +674,12 @@ open class Textfield: UITextField {
         result.append(a11yFieldProxy)
 
         // --- Clear (когда trailingView используется как clear и текст не пустой) ---
-        if isClearButtonActive, hasTextForClear,
+        if isClearTrailingStyle, isClearButtonActive, hasTextForClear,
            let tv = trailingView, !tv.isHidden, tv.alpha > 0.01, isUserInteractionEnabled {
 
             a11yClearProxy.accessibilityLabel = "Clear" // при желании локализуешь
             a11yClearProxy.activate = { [weak self] in
-                guard let self else { return }
+                guard let self, self.isEnabledForEditing, self.isUserInteractionEnabled else { return }
                 self.text = ""
                 self.sendActions(for: .editingChanged)
                 self.trailingView?.isHidden = true
@@ -695,7 +696,7 @@ open class Textfield: UITextField {
            !tv.isHidden, tv.alpha > 0.01, isUserInteractionEnabled,
            let onPress = (findFirstOnPress(in: tv) ?? trailingViewOnPress),
            // чтобы trailing не дублировал clear-кнопку:
-           !(isClearButtonActive && hasTextForClear) {
+           !(isClearTrailingStyle && isClearButtonActive && hasTextForClear) {
 
             a11yTrailingProxy.accessibilityLabel = findA11yTitle(in: tv, fallback: "Trailing")
             a11yTrailingProxy.activate = { [weak self] in
@@ -739,7 +740,7 @@ open class Textfield: UITextField {
         if let tv = trailingView, !tv.isHidden, tv.alpha > 0.01 {
             let p = tv.convert(screenPoint, from: nil)
             if tv.bounds.contains(p) {
-                if isClearButtonActive && hasTextForClear { return a11yClearProxy }
+                if a11yCache.contains(where: { ($0 as AnyObject) === (a11yClearProxy as AnyObject) }) { return a11yClearProxy }
                 if a11yCache.contains(where: { ($0 as AnyObject) === (a11yTrailingProxy as AnyObject) }) { return a11yTrailingProxy }
             }
         }
@@ -838,7 +839,7 @@ open class Textfield: UITextField {
     }
 
     var isClearActionAvailable: Bool {
-        guard isClearButtonActive else { return false }
+        guard isClearTrailingStyle, isClearButtonActive, isEnabledForEditing, isUserInteractionEnabled else { return false }
         guard trailingView != nil else { return false }
         let current = (delegate as? MaskedTextfieldDelegate)?.onlySpecifiersIfMaskedText ?? (text ?? "")
         return !current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -855,6 +856,7 @@ open class Textfield: UITextField {
     }
 
     @objc func a11yClear() -> Bool {
+        guard isClearTrailingStyle, isEnabledForEditing, isUserInteractionEnabled else { return false }
         text = ""
         sendActions(for: .editingChanged)
         trailingView?.isHidden = true
@@ -903,6 +905,7 @@ open class Textfield: UITextField {
             if !isEnabledForEditing {
                 _  = resignFirstResponder()
             }
+            didChangeTextClear?(text)
             invalidateA11y()
         }
     }
@@ -946,6 +949,8 @@ open class Textfield: UITextField {
     
     public var didChangeText = [((String?) -> Void)]()
     private var didChangeTextClear: ((String?) -> Void)?
+    // Правая view в стиле .clear: didChangeTextClear задаётся только для него
+    private var isClearTrailingStyle: Bool { didChangeTextClear != nil }
     
     open override var placeholder: String? {
         didSet {
@@ -1050,7 +1055,7 @@ open class Textfield: UITextField {
             didChangeTextClear = { [weak self] text in
                 guard self?.isClearButtonActive ?? true else { return }
                 let txt = self?.maskedTextfieldDelegate?.onlySpecifiersIfMaskedText ?? text ?? ""
-                self?.trailingView?.isHidden = txt.isEmpty
+                self?.trailingView?.isHidden = txt.isEmpty || !(self?.isEnabledForEditing ?? true)
                 self?.invalidateA11y()
             }
             self.trailingView = trailingView
@@ -1067,19 +1072,19 @@ open class Textfield: UITextField {
     private func setupTrailingClearAction(trailingView: ViewUIKit?, isActive: Bool = true) {
         trailingView?.allSubviews.forEach {
             ($0 as? ViewUIKit)?.onPress = { [weak self] in
-                guard isActive else { return }
+                guard isActive, self?.isEnabledForEditing == true else { return }
                 self?.text = ""
                 self?.sendActions(for: .editingChanged)
                 trailingView?.isHidden = true
             }
             ($0 as? ImageView)?.onPress = { [weak self] in
-                guard isActive else { return }
+                guard isActive, self?.isEnabledForEditing == true else { return }
                 self?.text = ""
                 self?.sendActions(for: .editingChanged)
                 trailingView?.isHidden = true
             }
             ($0 as? Button)?.onPress = { [weak self] in
-                guard isActive else { return }
+                guard isActive, self?.isEnabledForEditing == true else { return }
                 self?.text = ""
                 self?.sendActions(for: .editingChanged)
                 trailingView?.isHidden = true
