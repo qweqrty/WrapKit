@@ -104,6 +104,29 @@ public final class AuthenticationCredentials {
               let token = snapshot.value, !token.isEmpty else { return nil }
         return token
     }
+
+    /// Whether both tokens are stored while logged in.
+    public var hasTokens: Bool {
+        let snapshot = readBothTokensStored()
+        return snapshot.isActive && snapshot.value
+    }
+
+    /// After a logout here, starts a session with the tokens that another process stored in the
+    /// shared storages, such as an app extension that logged in. Relies on every session end
+    /// clearing both tokens, as `logOut` and a rejected refresh do.
+    /// - Returns: `false`, with the session unchanged, while logged in or without both tokens.
+    @discardableResult
+    public func resumeSessionWithStoredTokens() -> Bool {
+        let snapshot = readBothTokensStored()
+        guard !snapshot.isActive, snapshot.value else { return false }
+        return session.logIn(ifCurrent: snapshot.sessionID) {}
+    }
+
+    private func readBothTokensStored() -> (sessionID: UUID, value: Bool, isActive: Bool) {
+        session.readCredentials {
+            accessTokenStorage.get()?.isEmpty == false && refreshTokenStorage.get()?.isEmpty == false
+        }
+    }
 }
 
 public extension AuthenticatedHTTPClientDecorator {

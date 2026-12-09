@@ -103,6 +103,67 @@ final class AuthenticationCredentialsTests: XCTestCase {
         XCTAssertNil(sut.accessToken())
     }
 
+    func test_hasTokens_whileLoggedInWithBothTokens() {
+        let (sut, _) = makeSUT()
+
+        sut.logIn(accessToken: "access", refreshToken: "refresh")
+
+        XCTAssertTrue(sut.hasTokens)
+    }
+
+    func test_hasTokens_isFalseWithoutRefreshTokenOrAfterLogout() {
+        let (sut, _) = makeSUT()
+        sut.logIn(accessToken: "access", refreshToken: nil)
+        let hasTokensWithoutRefreshToken = sut.hasTokens
+        sut.logIn(accessToken: "access", refreshToken: "refresh")
+
+        sut.logOut()
+
+        XCTAssertFalse(hasTokensWithoutRefreshToken)
+        XCTAssertFalse(sut.hasTokens)
+    }
+
+    func test_resumeSessionWithStoredTokens_afterLogout_startsSessionWithTokensStoredElsewhere() {
+        let access = InMemoryStorage<String>()
+        let refresh = InMemoryStorage<String>()
+        let (sut, session) = makeSUT(access: access, refresh: refresh)
+        sut.logOut()
+        let loggedOut = session.state
+        access.set(model: "extension access")
+        refresh.set(model: "extension refresh")
+        XCTAssertFalse(sut.hasTokens)
+
+        XCTAssertTrue(sut.resumeSessionWithStoredTokens())
+
+        XCTAssertTrue(session.state.isActive)
+        XCTAssertNotEqual(session.state.id, loggedOut.id)
+        XCTAssertEqual(sut.accessToken(), "extension access")
+        XCTAssertTrue(sut.hasTokens)
+    }
+
+    func test_resumeSessionWithStoredTokens_whileLoggedIn_keepsSession() {
+        let (sut, session) = makeSUT()
+        sut.logIn(accessToken: "access", refreshToken: "refresh")
+        let loggedIn = session.state
+
+        XCTAssertFalse(sut.resumeSessionWithStoredTokens())
+
+        XCTAssertEqual(session.state, loggedIn)
+    }
+
+    func test_resumeSessionWithStoredTokens_withoutBothTokens_keepsSessionEnded() {
+        let access = InMemoryStorage<String>()
+        let (sut, session) = makeSUT(access: access)
+        sut.logOut()
+        let loggedOut = session.state
+        access.set(model: "extension access")
+
+        XCTAssertFalse(sut.resumeSessionWithStoredTokens())
+
+        XCTAssertEqual(session.state, loggedOut)
+        XCTAssertNil(sut.accessToken())
+    }
+
     func test_sessionLogInAndLogOut_ifCurrent_skipEndedSession() {
         let session = AuthenticationSession()
         let storage = InMemoryStorage<String>()
