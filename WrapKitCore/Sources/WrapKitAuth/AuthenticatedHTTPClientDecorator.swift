@@ -16,6 +16,10 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
 
         // Synchronous HTTPClient/Storage APIs also run on older deployment targets.
         // All session state and credential mutations are serialized by this lock.
+        // Requests hold it only for in-memory state and read the token outside of it
+        // (see `dispatch`). Storage I/O under the lock is limited to `readCredentials`
+        // closures and credential changes (login, logout, refresh), so a thread waiting
+        // here waits for one of those, not for another request's keychain read.
         private let lock = NSRecursiveLock()
         private var currentIdentifier = UUID()
         private var active = true
@@ -39,6 +43,8 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
             }
         }
 
+        /// Returns `read()` with the session it belongs to. `read` runs under the session lock,
+        /// and other threads, the main one included, wait for it: keep it to storage reads.
         public func readCredentials<T>(_ read: () -> T) -> (sessionID: UUID, value: T, isActive: Bool) {
             synchronized { (currentIdentifier, read(), active) }
         }
@@ -178,9 +184,11 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
     }
 
     public func dispatch(_ request: URLRequest, completion: @escaping (HTTPClient.Result) -> Void) -> HTTPClientTask {
-        let (sessionID, accessToken) = session.synchronized {
-            (session.identifier, session.isActive ? accessTokenStorage.get() : nil)
-        }
+        // Read the token outside the session lock: other threads do not wait for this keychain read.
+        // If credentials change in between, so does the identifier: `onInvalidation(of:)` below
+        // then cancels this request, and it is never sent with the token read here.
+        let (sessionID, isActive) = session.synchronized { (session.identifier, session.isActive) }
+        let accessToken = isActive ? accessTokenStorage.get() : nil
 
         let task = CompositeHTTPClientTask()
         let result = AuthenticationCompletion(completion)
@@ -211,12 +219,12 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         guard !task.isCancelled, !result.isFinished, session.identifier == sessionID else { return }
         let child = decoratee.dispatch(enrichRequestWithToken(request, token)) { [weak self, task] response in
             guard let self, !task.isCancelled, !result.isFinished else { return }
-            let belongsToSession = self.session.synchronized {
-                self.session.identifier == sessionID &&
-                (self.accessTokenStorage.get() == token ||
-                 (self.session.refreshedAccessToken != nil && self.accessTokenStorage.get() == self.session.refreshedAccessToken))
-            }
-            guard belongsToSession else {
+            // Every credential change except a successful refresh (same account) replaces the
+            // identifier, so the identifier alone decides whether this response still belongs to the
+            // session, without a keychain read per response. 401/403 handling below compares the stored
+            // token itself. Storage written outside the session is not seen here: write credentials
+            // through `updateCredentials` and `invalidateCredentials`.
+            guard self.session.identifier == sessionID else {
                 result.finish(.failure(ServiceError.cancelled))
                 return
             }
@@ -319,9 +327,11 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         let refreshTask = session.synchronized { () -> HTTPClientTask? in
             guard session.refresh?.id == operation.id else { return nil }
             return operation.refresher.refreshTask { [session, accessTokenStorage, refreshTokenStorage, onNotAuthenticated, onRefreshConnectionError] response in
-                Self.completeRefresh(operation, with: response, message: message, session: session,
-                                     accessTokenStorage: accessTokenStorage, refreshTokenStorage: refreshTokenStorage,
-                                     onNotAuthenticated: onNotAuthenticated, onRefreshConnectionError: onRefreshConnectionError)
+                Self.onMain {
+                    Self.completeRefresh(operation, with: response, message: message, session: session,
+                                         accessTokenStorage: accessTokenStorage, refreshTokenStorage: refreshTokenStorage,
+                                         onNotAuthenticated: onNotAuthenticated, onRefreshConnectionError: onRefreshConnectionError)
+                }
             }
         }
         if let refreshTask { operation.task.add(refreshTask) }
@@ -396,6 +406,16 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         }])
     }
 
+    /// WrapKit storages write synchronously only on the main thread, and the session reads
+    /// tokens back right after writing them. Credential writes and session callbacks run there.
+    private static func onMain(_ action: @escaping () -> Void) {
+        if Thread.isMainThread {
+            action()
+        } else {
+            DispatchQueue.main.async(execute: action)
+        }
+    }
+
     private static func clearCredentialsLocked(session: Session, access: any Storage<String>, refresh: any Storage<String>) -> Bool {
         guard !session.hasHandledUnauthenticated else { return false }
         session.hasHandledUnauthenticated = true
@@ -407,6 +427,10 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
     }
 
     private func handleUnauthenticated(message: String?, sessionID: UUID, token: String?) {
+        guard Thread.isMainThread else {
+            Self.onMain { [self] in handleUnauthenticated(message: message, sessionID: sessionID, token: token) }
+            return
+        }
         var invalidations: [() -> Void] = []
         var notificationSession: UUID?
         let notify = session.synchronized { () -> Bool in
