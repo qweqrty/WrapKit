@@ -29,19 +29,12 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         fileprivate var refresh: Refresh?
         fileprivate var hasHandledUnauthenticated = false
         fileprivate var refreshedAccessToken: String?
-        fileprivate var refreshedRefreshToken: String?
 
         public init() {}
 
         public var identifier: UUID { synchronized { currentIdentifier } }
         public var isRefreshing: Bool { synchronized { refresh != nil } }
         public var isActive: Bool { synchronized { active } }
-
-        public func isCurrentRefresh(accessToken: String?, refreshToken: String?) -> Bool {
-            synchronized {
-                active && refreshedAccessToken != nil && refreshedAccessToken == accessToken && refreshedRefreshToken == refreshToken
-            }
-        }
 
         /// Returns `read()` with the session it belongs to. `read` runs under the session lock,
         /// and other threads, the main one included, wait for it: keep it to storage reads.
@@ -76,7 +69,6 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
                 self.active = active
                 hasHandledUnauthenticated = !active
                 refreshedAccessToken = nil
-                refreshedRefreshToken = nil
                 let pending = invalidateLocked()
                 deferredCallbacks.append(contentsOf: pending)
                 update()
@@ -386,7 +378,6 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
                 guard session.identifier == operation.sessionID else { return }
                 if accessTokenStorage.get() == refreshed.accessToken {
                     session.refreshedAccessToken = refreshed.accessToken
-                    session.refreshedRefreshToken = refreshTokenStorage.get()
                     tokens = refreshed
                     return
                 }
