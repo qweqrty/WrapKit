@@ -176,7 +176,11 @@ class NavigationBarSnapshotTests: XCTestCase {
         XCTAssertNil(button.configuration)
     }
 
-    func test_navigationBar_primeTrailingText_withoutExplicitGlassFlag_preservesNonGlassStyle() throws {
+    func test_navigationBar_primeTrailingText_withoutExplicitGlassFlag_keepsDefaultGlass() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("Liquid Glass is available on iOS 26 and newer")
+        }
+
         // GIVEN
         let controller = UIViewController()
         let sut = controller.headerOutput
@@ -186,8 +190,29 @@ class NavigationBarSnapshotTests: XCTestCase {
 
         // THEN
         let button = try XCTUnwrap(findView(Button.self, in: controller.navigationItem.rightBarButtonItem?.customView))
-        XCTAssertNil(button.configuration)
-        XCTAssertEqual(button.title(for: .normal), "00:30")
+        XCTAssertNotNil(button.configuration)
+        XCTAssertEqual(button.configuration?.title, "00:30")
+    }
+
+    func test_navigationBar_primeTrailing_reenablingGlass_dropsTitleFromNonGlassState() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("Liquid Glass is available on iOS 26 and newer")
+        }
+
+        // GIVEN
+        let controller = UIViewController()
+        let sut = controller.headerOutput
+        let style = ButtonStyle(titleColor: .secondaryLabel)
+        sut.display(primeTrailingImage: .init(title: "00:01", isGlassEffectEnabled: false, style: style))
+
+        // WHEN
+        sut.display(primeTrailingImage: .init(image: UIImage(systemName: "questionmark.circle"), onPress: {}))
+
+        // THEN
+        let button = try XCTUnwrap(findView(Button.self, in: controller.navigationItem.rightBarButtonItem?.customView))
+        XCTAssertNotNil(button.configuration)
+        XCTAssertNil(button.configuration?.title)
+        XCTAssertNil(button.title(for: .normal))
     }
 
     func test_navigationBar_primeTrailingText_preservesConfiguration_whenOnlyTitleChanges() throws {

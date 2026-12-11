@@ -496,11 +496,11 @@ public final class NavigationItemHeaderOutput: HeaderOutput {
             let custom = customButton(at: index)
             #if os(iOS)
             if #available(iOS 26, *) {
-                let isGlassEffectEnabled = button.isGlassEffectEnabled
-                    ?? (index == 0 ? button.style.map { $0.glassConfiguration != nil } : nil)
-                if isGlassEffectEnabled == false {
+                if button.isGlassEffectEnabled == false {
                     custom.configuration = nil
                 } else if custom.configuration == nil {
+                    // A title set without a configuration would leak into the glass one.
+                    custom.setTitle(nil, for: .normal)
                     custom.configuration = .glass()
                     custom.configuration?.cornerStyle = .capsule
                 }
