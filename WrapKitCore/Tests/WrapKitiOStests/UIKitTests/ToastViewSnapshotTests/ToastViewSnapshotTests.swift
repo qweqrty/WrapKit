@@ -1098,6 +1098,48 @@ final class ToastViewSnapshotTests: XCTestCase {
         
         sut.removeFromSuperview()
     }
+
+    func test_ToastView_staysAboveViewAddedToWindowAfterShow() {
+        let sut = makeSUT()
+        sut.display(.custom(.init(
+            common: .init(
+                cardViewModel: CardViewPresentableModel(
+                    style: makeDefaultStyle(),
+                    title: .text("Toast Message")
+                ),
+                position: .top
+            )
+        )))
+        let exp = expectation(description: "Wait for show")
+        sut.show(appWindow: testContainer) {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 2.0)
+        let presentedView = UIView(frame: testContainer.bounds)
+
+        testContainer.addSubview(presentedView)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+
+        XCTAssertTrue(testContainer.subviews.last === sut)
+        XCTAssertTrue(testContainer.hitTest(sut.center, with: nil)?.isDescendant(of: sut) == true)
+
+        sut.removeFromSuperview()
+        presentedView.removeFromSuperview()
+    }
+
+    func test_ToastView_doesNotRiseAboveAnotherToast() {
+        let sut = makeSUT()
+        let anotherToast = makeSUT()
+        sut.show(appWindow: testContainer)
+
+        anotherToast.show(appWindow: testContainer)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+
+        XCTAssertTrue(testContainer.subviews.last === anotherToast)
+
+        sut.removeFromSuperview()
+        anotherToast.removeFromSuperview()
+    }
 }
 
 extension ToastViewSnapshotTests {

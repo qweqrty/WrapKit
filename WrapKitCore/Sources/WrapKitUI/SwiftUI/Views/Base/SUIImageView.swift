@@ -274,7 +274,8 @@ private extension ImageViewPresentableModel {
 // MARK: - View Modifiers
 private struct ImageViewStyle: ViewModifier {
     let model: ImageViewPresentableModel?
-    
+    @State var tapThrottler = TapThrottler()
+
     func body(content: Content) -> some View {
         content
             .modifier(OptionalFrame(size: model?.size))
@@ -287,7 +288,7 @@ private struct ImageViewStyle: ViewModifier {
             )
             .opacity(model?.alpha ?? 1.0)
             .onTapGesture {
-                model?.onPress?()
+                tapThrottler.perform(model?.onPress)
             }
             .onLongPressGesture(minimumDuration: 1) {
                 model?.onLongPress?()

@@ -261,6 +261,7 @@ extension Label: TextOutput {
         self.attributes = attributes.map { attribute in
             var updatedAttribute = attribute
             updatedAttribute.text = attribute.text.removingPercentEncoding ?? attribute.text
+            updatedAttribute.onTap = tapThrottler.throttled(attribute.onTap)
             return updatedAttribute
         }
     }
@@ -443,7 +444,8 @@ open class Label: UILabel {
         gesture.delegate = self
         return gesture
     }()
-    
+    let tapThrottler = TapThrottler()
+
     private var attributes: [TextAttributes] = [] {
         didSet {
             guard !attributes.isEmpty else {

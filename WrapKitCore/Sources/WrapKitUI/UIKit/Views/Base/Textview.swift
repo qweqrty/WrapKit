@@ -9,9 +9,25 @@
 import UIKit
 
 open class Textview: UITextView, UITextViewDelegate {
-    public var leadingViewOnPress: (() -> Void)? { didSet { applyAccessibility() } }
-    public var trailingViewOnPress: (() -> Void)? { didSet { applyAccessibility() } }
-    public var onPress: (() -> Void)? { didSet { applyAccessibility() } }
+    public var leadingViewOnPress: (() -> Void)? {
+        didSet {
+            leadingViewOnPress = tapThrottler.throttled(leadingViewOnPress)
+            applyAccessibility()
+        }
+    }
+    public var trailingViewOnPress: (() -> Void)? {
+        didSet {
+            trailingViewOnPress = tapThrottler.throttled(trailingViewOnPress)
+            applyAccessibility()
+        }
+    }
+    public var onPress: (() -> Void)? {
+        didSet {
+            onPress = tapThrottler.throttled(onPress)
+            applyAccessibility()
+        }
+    }
+    let tapThrottler = TapThrottler()
     public var onPaste: ((String?) -> Void)? { didSet { applyAccessibility() } }
     public var nextTextfield: UIResponder? = nil { didSet { returnKeyType = nextTextfield == nil ? .done : .next } }
     public var onBecomeFirstResponder: (() -> Void)? { didSet { applyAccessibility() } }

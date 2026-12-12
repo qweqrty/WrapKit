@@ -84,6 +84,7 @@ public final class DiffableCollectionViewDataSource<Header, Cell: Hashable, Foot
     private var endlessTwoItemSections = Set<Int>()
     
     private var sections: [TableSection<Header, Cell, Footer>] = []
+    let tapThrottler = TapThrottler()
     
     // MARK: - Init
     public init(collectionView: UICollectionView,
@@ -173,8 +174,9 @@ public final class DiffableCollectionViewDataSource<Header, Cell: Hashable, Foot
     // MARK: - UICollectionViewDelegate
     public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: true)
-        guard let model = sections.item(at: indexPath.section)?.cells.item(at: indexPath.item) else { return }
-        model.onTap?(indexPath, model.cell)
+        guard let model = sections.item(at: indexPath.section)?.cells.item(at: indexPath.item),
+              let onTap = model.onTap else { return }
+        tapThrottler.perform { onTap(indexPath, model.cell) }
     }
     
     // MARK: - Flow Layout
