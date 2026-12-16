@@ -827,6 +827,13 @@ private struct SUITextInputAccessoryContent: View {
                             height: buttonModel.height ?? 36
                         )
                 }
+                .if(true) { view in
+                    if #available(iOS 26.0, *) {
+                        view.buttonStyle(.plain)
+                    } else {
+                        view
+                    }
+                }
                 .disabled(buttonModel.enabled == false)
                 .accessibilityIdentifier(buttonModel.accessibilityIdentifier ?? "")
             }

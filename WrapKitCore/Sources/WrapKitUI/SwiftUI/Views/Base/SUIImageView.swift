@@ -103,6 +103,7 @@ public struct SUIImageView: View {
                     onPress: onPressAction,
                     onLongPress: onLongPressAction
                 ))
+                .modifier(FillWidthAspectRatio(widthByHeightRatio: fillWidthAspectRatio))
                 .onChange(of: colorScheme) { newMode in
                     guard model.image?.isRemote == true else { return }
                     loadImage(for: newMode, completion: nil)
@@ -116,6 +117,17 @@ public struct SUIImageView: View {
 
     private var model: ImageViewPresentableModel {
         stateModel.model
+    }
+
+    private var fillWidthAspectRatio: CGFloat? {
+        guard containerPresentation == .standard, model.stretchToContainerWidth == true else { return nil }
+        if let heightByWidthRatio = model.heightByWidthRatio {
+            return heightByWidthRatio > 0 ? 1 / heightByWidthRatio : nil
+        }
+        guard let size = (loadedImage ?? cachedRemoteImage(for: colorScheme))?.size,
+              size.width > 0,
+              size.height > 0 else { return nil }
+        return size.width / size.height
     }
 
     private var onPressAction: (() -> Void)? {
@@ -520,27 +532,28 @@ private struct SUIImageViewInput {
 // MARK: - Model Extensions
 extension ImageViewPresentableModel {
     func mergingFullModel(_ model: ImageViewPresentableModel) -> ImageViewPresentableModel {
-        let resolvedSize: CGSize? = {
-            if let size = model.size {
-                return size
+        let resolvedLayout: Layout? = {
+            if let layout = model.layout {
+                return layout
             }
             if case .asset(let image) = model.image {
-                return image?.size ?? self.size
+                return (image?.size).map(Layout.fixed) ?? self.layout
             }
             if case .symbolName(let name) = model.image {
-                return ImageFactory.systemImage(named: name)?.size ?? self.size
+                return (ImageFactory.systemImage(named: name)?.size).map(Layout.fixed) ?? self.layout
             }
-            return self.size
+            return self.layout
         }()
 
         return ImageViewPresentableModel(
             accessibilityIdentifier: model.accessibilityIdentifier,
             accessibility: model.accessibility,
-            size: resolvedSize,
+            layout: resolvedLayout,
             image: model.image,
             onPress: model.onPress,
             onLongPress: model.onLongPress,
             contentModeIsFit: model.contentModeIsFit ?? contentModeIsFit,
+            contentInsets: model.contentInsets ?? contentInsets,
             borderWidth: model.borderWidth ?? borderWidth,
             borderColor: model.borderColor?.resolvedForImageLayer ?? borderColor,
             cornerRadius: model.cornerRadius ?? cornerRadius,
@@ -552,11 +565,12 @@ extension ImageViewPresentableModel {
         return ImageViewPresentableModel(
             accessibilityIdentifier: nil,
             accessibility: nil,
-            size: size,
+            layout: layout,
             image: nil,
             onPress: nil,
             onLongPress: nil,
             contentModeIsFit: contentModeIsFit,
+            contentInsets: contentInsets,
             borderWidth: borderWidth,
             borderColor: borderColor,
             cornerRadius: cornerRadius,
@@ -589,11 +603,12 @@ extension ImageViewPresentableModel {
         return ImageViewPresentableModel(
             accessibilityIdentifier: accessibilityIdentifier,
             accessibility: accessibility,
-            size: size,
+            layout: layout,
             image: image ?? self.image,
             onPress: onPress ?? self.onPress,
             onLongPress: onLongPress ?? self.onLongPress,
             contentModeIsFit: contentModeIsFit,
+            contentInsets: contentInsets,
             borderWidth: borderWidth,
             borderColor: borderColor ?? self.borderColor,
             cornerRadius: cornerRadius,
@@ -607,6 +622,7 @@ extension ImageViewPresentableModel {
         onPress: (() -> Void)? = nil,
         onLongPress: (() -> Void)? = nil,
         contentModeIsFit: Bool? = nil,
+        contentInsets: EdgeInsets? = nil,
         borderWidth: CGFloat? = nil,
         borderColor: Color? = nil,
         cornerRadius: CGFloat? = nil,
@@ -620,6 +636,7 @@ extension ImageViewPresentableModel {
             onPress: onPress ?? self.onPress,
             onLongPress: onLongPress ?? self.onLongPress,
             contentModeIsFit: contentModeIsFit ?? self.contentModeIsFit,
+            contentInsets: contentInsets ?? self.contentInsets,
             borderWidth: borderWidth ?? self.borderWidth,
             borderColor: borderColor ?? self.borderColor,
             cornerRadius: cornerRadius ?? self.cornerRadius,
@@ -1046,6 +1063,21 @@ private struct OptionalFrame: ViewModifier {
                 maxHeight: .infinity,
                 alignment: .center
             )
+        }
+    }
+}
+
+private struct FillWidthAspectRatio: ViewModifier {
+    let widthByHeightRatio: CGFloat?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let widthByHeightRatio {
+            content
+                .aspectRatio(widthByHeightRatio, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+        } else {
+            content
         }
     }
 }
