@@ -238,7 +238,6 @@ public extension Float {
     }
 }
 
-
 /// UIKit/AppKit differences)
 private func extractWeight(from descriptor: FontDescriptor) -> Font.Weight? {
     #if canImport(UIKit)
