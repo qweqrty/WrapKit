@@ -325,7 +325,8 @@ public struct SUIChunkedTextFieldContent: View {
                     borderColor: borderColor,
                     focusedBorderColor: focusedBorderColor,
                     equalizedHeight: equalizedCellHeight,
-                    accessibilityIdentifier: accessibilityIdentifier.map { "\($0).\(index)" }
+                    accessibilityIdentifier: accessibilityIdentifier.map { "\($0).\(index)" },
+                    onDeleteBackwardInEmptyField: { handleBackspaceInEmptyCell(at: index) }
                 )
                 .frame(maxWidth: .infinity)
             }
@@ -432,6 +433,19 @@ public struct SUIChunkedTextFieldContent: View {
         focusedIndex = min(destination + 1, fieldCount - 1)
     }
 
+    private func handleBackspaceInEmptyCell(at index: Int) {
+        var characters = currentCharacters
+        let previousIndex = index - 1
+        guard canEdit, characters.indices.contains(previousIndex) else { return }
+        characters[previousIndex] = ""
+        applyUserCharacters(characters)
+        onTapBackspace?()
+        focusedIndex = previousIndex
+        let previousField = editors.fields[previousIndex]?.field
+        previousField?.text = ""
+        previousField?.becomeFirstResponder()
+    }
+
     private static func characters(from text: String, count: Int) -> [String] {
         let source = Array(text.prefix(count))
         return (0..<count).map { index in
@@ -510,6 +524,7 @@ private struct SingleCharTextField: View {
     let focusedBorderColor: SwiftUIColor
     let equalizedHeight: CGFloat?
     let accessibilityIdentifier: String?
+    let onDeleteBackwardInEmptyField: () -> Void
 
     @Environment(\.suiChunkedCellHeight) private var cellHeight
 
@@ -524,9 +539,17 @@ private struct SingleCharTextField: View {
     }
 
     var body: some View {
-        ChunkedCharacterEditor(character: $character, focusedIndex: focusedIndex, editors: editors,
-            index: index, appearance: appearance, isEnabled: isEnabled,
-            isSecure: isSecureTextEntry, identifier: accessibilityIdentifier)
+        ChunkedCharacterEditor(
+            character: $character,
+            focusedIndex: focusedIndex,
+            editors: editors,
+            index: index,
+            appearance: appearance,
+            isEnabled: isEnabled,
+            isSecure: isSecureTextEntry,
+            identifier: accessibilityIdentifier,
+            onDeleteBackwardInEmptyField: onDeleteBackwardInEmptyField
+        )
             .font(SwiftUIFont(appearance.font))
             .foregroundColor(SwiftUIColor(
                 isEnabled
@@ -576,6 +599,18 @@ private final class ChunkedEditors: ObservableObject {
     var fields: [Int: WeakChunkedEditor] = [:]
 }
 
+private final class ChunkedCharacterTextField: UITextField {
+    var onDeleteBackwardInEmptyField: (() -> Void)?
+
+    override func deleteBackward() {
+        guard (text ?? "").isEmpty else {
+            super.deleteBackward()
+            return
+        }
+        onDeleteBackwardInEmptyField?()
+    }
+}
+
 private struct ChunkedCharacterEditor: UIViewRepresentable {
     @Binding var character: String
     @Binding var focusedIndex: Int?
@@ -585,10 +620,11 @@ private struct ChunkedCharacterEditor: UIViewRepresentable {
     let isEnabled: Bool
     let isSecure: Bool
     let identifier: String?
+    let onDeleteBackwardInEmptyField: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
-    func makeUIView(context: Context) -> UITextField {
-        let field = UITextField()
+    func makeUIView(context: Context) -> ChunkedCharacterTextField {
+        let field = ChunkedCharacterTextField()
         field.delegate = context.coordinator
         editors.fields[index] = WeakChunkedEditor(field)
         field.keyboardType = .numberPad
@@ -599,8 +635,9 @@ private struct ChunkedCharacterEditor: UIViewRepresentable {
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
     }
-    func updateUIView(_ field: UITextField, context: Context) {
+    func updateUIView(_ field: ChunkedCharacterTextField, context: Context) {
         context.coordinator.parent = self
+        field.onDeleteBackwardInEmptyField = onDeleteBackwardInEmptyField
         if field.text != character { field.text = character }
         field.font = appearance.font
         field.textColor = isEnabled ? appearance.colors.textColor : appearance.colors.disabledTextColor
