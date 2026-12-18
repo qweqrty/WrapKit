@@ -112,7 +112,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
 
         fileprivate func invalidateLocked() -> [() -> Void] {
             let refreshTask = refresh?.task
-            let waiters = refresh?.waiters.map { waiter in { waiter.completion(nil) } } ?? []
+            let waiters = refresh?.waiters.map { waiter in { waiter.completion(.failed) } } ?? []
             refresh = nil
             let handlers = Array(invalidationHandlers.values)
             invalidationHandlers.removeAll()
@@ -132,8 +132,21 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         let accessToken: String
         let refreshToken: String?
         let refresher: TokenRefresher
-        var waiters: [(id: UUID, completion: (Tokens?) -> Void)] = []
+        var waiters: [(id: UUID, completion: (RefreshOutcome) -> Void)] = []
         let task = CompositeHTTPClientTask()
+    }
+
+    /// How a refresh ended for a request that waited for it.
+    fileprivate enum RefreshOutcome {
+        case refreshed(Tokens)
+        /// The refresh could not reach the server, and `onRefreshConnectionError` reports that.
+        case connectionLost
+        case failed
+
+        var tokens: Tokens? {
+            guard case .refreshed(let tokens) = self else { return nil }
+            return tokens
+        }
     }
 
     private let decoratee: HTTPClient
@@ -198,7 +211,8 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         }
 
         guard let accessToken, !accessToken.isEmpty else {
-            result.finish(.failure(ServiceError.internal))
+            // No session to send the request in: cancelled, as in `.logout` below.
+            result.finish(.failure(ServiceError.cancelled))
             handleUnauthenticated(message: nil, sessionID: sessionID, token: accessToken)
             return task
         }
@@ -228,22 +242,30 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
                 case .authenticated:
                     result.finish(response)
                 case .logout(let message):
-                    result.finish(.failure(ServiceError.internal))
+                    // The response ends the session. Its request is cancelled like every other request of
+                    // the session, so the caller shows no error of its own: `onNotAuthenticated` reports it.
+                    result.finish(.failure(ServiceError.cancelled))
                     self.handleUnauthenticated(message: message, sessionID: sessionID, token: token)
                 case .needsRefresh(let message):
                     guard canRefresh else {
-                        result.finish(.failure(ServiceError.internal))
+                        // Ends the session, as `.logout` does.
+                        result.finish(.failure(ServiceError.cancelled))
                         self.handleUnauthenticated(message: message, sessionID: sessionID, token: token)
                         return
                     }
-                    self.refreshToken(for: token, sessionID: sessionID, message: message, initiatingURL: request.url, completion: { [weak self, task] tokens in
+                    self.refreshToken(for: token, sessionID: sessionID, message: message, initiatingURL: request.url,
+                                      compositeTask: task) { [weak self, task] outcome in
                         guard let self, !task.isCancelled, !result.isFinished else { return }
-                        guard let tokens else {
+                        switch outcome {
+                        case .refreshed(let tokens):
+                            self.dispatch(request, token: tokens.accessToken, sessionID: sessionID, canRefresh: false, task: task, result: result)
+                        case .connectionLost:
+                            // `onRefreshConnectionError` reports it once for every request that waited for this refresh.
+                            result.finish(.failure(ServiceError.cancelled))
+                        case .failed:
                             result.finish(.failure(ServiceError.internal))
-                            return
                         }
-                        self.dispatch(request, token: tokens.accessToken, sessionID: sessionID, canRefresh: false, task: task, result: result)
-                    }, compositeTask: task)
+                    }
                 }
             }
         }
@@ -257,8 +279,15 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
 
     public func refreshToken(for accessToken: String?, sessionID: UUID? = nil, message: String? = nil, initiatingURL: URL? = nil,
                              completion: ((Tokens?) -> Void)?, compositeTask: CompositeHTTPClientTask) {
+        refreshToken(for: accessToken, sessionID: sessionID, message: message, initiatingURL: initiatingURL,
+                     compositeTask: compositeTask) { completion?($0.tokens) }
+    }
+
+    /// The refresh behind the public `refreshToken(for:...)`, which also tells why a request got no tokens.
+    private func refreshToken(for accessToken: String?, sessionID: UUID?, message: String?, initiatingURL: URL?,
+                              compositeTask: CompositeHTTPClientTask, completion: @escaping (RefreshOutcome) -> Void) {
         let expectedSession = sessionID ?? session.identifier
-        let result = AuthenticationCompletion<Tokens?> { completion?($0) }
+        let result = AuthenticationCompletion<RefreshOutcome>(completion)
         let waiterID = UUID()
         var start: Refresh?
         var operationID: UUID?
@@ -292,12 +321,15 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
                 start = operation
             }
             operationID = session.refresh?.id
-            session.refresh?.waiters.append((id: waiterID, completion: { [compositeTask] tokens in
-                result.finish(compositeTask.isCancelled ? nil : tokens)
+            session.refresh?.waiters.append((id: waiterID, completion: { [compositeTask] outcome in
+                result.finish(compositeTask.isCancelled ? .failed : outcome)
             }))
         }
         if shouldComplete {
-            session.deliver([{ result.finish(compositeTask.isCancelled ? nil : immediate) }])
+            session.deliver([{
+                guard let immediate, !compositeTask.isCancelled else { return result.finish(.failed) }
+                result.finish(.refreshed(immediate))
+            }])
             return
         }
         compositeTask.add(AuthenticationCancellation { [session] in
@@ -310,7 +342,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
             }
             session.deliver([{
                 abandoned?.cancel()
-                result.finish(nil)
+                result.finish(.failed)
             }])
         })
         guard let operation = start else { return }
@@ -339,7 +371,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
                                         refreshTokenStorage: any Storage<String>, onNotAuthenticated: ((String?) -> Void)?,
                                         onRefreshConnectionError: ((UUID) -> Void)?) {
         var tokens: Tokens?
-        var waiters: [(id: UUID, completion: (Tokens?) -> Void)] = []
+        var waiters: [(id: UUID, completion: (RefreshOutcome) -> Void)] = []
         var notify = false
         var connectionFailed = false
         var invalidations: [() -> Void] = []
@@ -390,7 +422,8 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         }
         session.deliver(invalidations + [{
             if notify, session.identifier == notificationSession { onNotAuthenticated?(message) }
-            waiters.forEach { $0.completion(tokens) }
+            let outcome = tokens.map { RefreshOutcome.refreshed($0) } ?? (connectionFailed ? .connectionLost : .failed)
+            waiters.forEach { $0.completion(outcome) }
             if connectionFailed, session.identifier == operation.sessionID {
                 onRefreshConnectionError?(operation.sessionID)
             }
