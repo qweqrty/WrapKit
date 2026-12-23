@@ -25,11 +25,15 @@ public class KeychainStorage: Storage {
     
     private let key: String
     private let keychain: Keychain
-    private let subject: CurrentValueSubject<Model?, Never>
+    private let subject = CurrentValueSubject<Model?, Never>(nil)
     private let dispatchQueue: DispatchQueue
 
     public var publisher: AnyPublisher<Model?, Never> {
         subject
+            .scan((isInitial: true, value: Model?.none)) { [key, keychain] previous, value in
+                (isInitial: false, value: previous.isInitial ? keychain.get(key) : value)
+            }
+            .map(\.value)
             .receive(on: DispatchQueue.main)
             .eraseToAnyPublisher()
     }
@@ -42,12 +46,6 @@ public class KeychainStorage: Storage {
         self.key = key
         self.keychain = keychain
         self.dispatchQueue = queue
-        
-        if let value = keychain.get(key) {
-            subject = CurrentValueSubject<Model?, Never>(value)
-        } else {
-            subject = CurrentValueSubject<Model?, Never>(nil)
-        }
     }
     
     public func get() -> Model? {
@@ -78,16 +76,14 @@ public class KeychainStorage: Storage {
         
         if let model = model {
             isSuccess = self.keychain.set(model, forKey: self.key)
-            if isSuccess {
-                self.subject.send(model)
-            }
         } else {
             isSuccess = self.keychain.delete(self.key)
-            if isSuccess {
-                self.subject.send(nil)
-            }
         }
-        
+
+        if isSuccess {
+            subject.send(model)
+        }
+
         promise(.success(isSuccess))
     }
     

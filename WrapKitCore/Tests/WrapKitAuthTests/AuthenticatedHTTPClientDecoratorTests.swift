@@ -11,6 +11,15 @@ import Combine
 import WrapKitTestUtils
 
 class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        AuthenticatedHTTPClientDecorator.Session.shared.updateCredentials {}
+    }
+
+    override func tearDown() {
+        AuthenticatedHTTPClientDecorator.Session.shared.updateCredentials {}
+        super.tearDown()
+    }
     
     func test_dispatch_withAccessTokenAndAuthenticatedResponse_completesSuccessfully() {
         let (sut, storage, httpClientSpy, _) = makeSUT(isAuthenticated: { _ in .authenticated })
@@ -47,13 +56,136 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         XCTAssertEqual(httpClientSpy.requestedURLs.count, 0, "Expected no request to be dispatched without a token")
         switch receivedResult {
         case .failure(let error):
-            XCTAssertEqual(error as? ServiceError, ServiceError.internal)
+            XCTAssertEqual(error as? ServiceError, ServiceError.cancelled)
         default:
             XCTFail("Expected failure, but got \(String(describing: receivedResult))")
         }
         XCTAssertEqual(onNotAuthenticatedCalled, 1)
     }
     
+    func test_dispatch_withLogoutResponse_cancelsRequestAndReportsLogout() {
+        var messages: [String?] = []
+        let (sut, storage, httpClientSpy, tokenRefresherSpy) = makeSUT(
+            isAuthenticated: { _ in .logout(message: "Logout") },
+            onNotAuthenticated: { messages.append($0.message) }
+        )
+        storage.set(model: "valid_token")
+        var receivedResult: HTTPClient.Result?
+
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com")!)) { result in
+            receivedResult = result
+        }.resume()
+        httpClientSpy.completes(withStatusCode: 200, data: Data())
+
+        switch receivedResult {
+        case .failure(let error):
+            XCTAssertEqual(error as? ServiceError, ServiceError.cancelled, "The logout is reported by onNotAuthenticated, not by the request")
+        default:
+            XCTFail("Expected failure, but got \(String(describing: receivedResult))")
+        }
+        XCTAssertEqual(messages, ["Logout"])
+        XCTAssertNil(storage.get())
+        XCTAssertEqual(tokenRefresherSpy.refreshCalledCount, 0)
+    }
+
+    func test_dispatch_withRefreshConnectivityFailure_keepsSessionAndCancelsRequest() {
+        var connectionErrors = 0
+        var notAuthenticatedCalled = 0
+        let (sut, storage, httpClientSpy, tokenRefresherSpy) = makeSUT(
+            isAuthenticated: { _ in .needsRefresh(onErrorMessage: nil) },
+            onNotAuthenticated: { _ in notAuthenticatedCalled += 1 },
+            onRefreshConnectionError: { _ in connectionErrors += 1 }
+        )
+        storage.set(model: "valid_token")
+        var receivedResult: HTTPClient.Result?
+
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com")!)) { result in
+            receivedResult = result
+        }.resume()
+        httpClientSpy.completes(withStatusCode: 401, data: Data())
+        tokenRefresherSpy.complete(with: .failure(.connectivity))
+
+        switch receivedResult {
+        case .failure(let error):
+            XCTAssertEqual(error as? ServiceError, ServiceError.cancelled, "The connection error is reported by onRefreshConnectionError, not by the request")
+        default:
+            XCTFail("Expected failure, but got \(String(describing: receivedResult))")
+        }
+        XCTAssertEqual(connectionErrors, 1)
+        XCTAssertEqual(notAuthenticatedCalled, 0)
+        XCTAssertEqual(storage.get(), "valid_token")
+    }
+
+    func test_dispatch_withoutTokenRefresher_failsRequestThatNeedsRefreshAndKeepsSession() {
+        var notAuthenticatedCalled = 0
+        let storage = InMemoryStorage<String>(model: "valid_token")
+        let httpClientSpy = HTTPClientSpy()
+        let sut = AuthenticatedHTTPClientDecorator(
+            decoratee: httpClientSpy,
+            accessTokenStorage: storage,
+            refreshTokenStorage: InMemoryStorage<String>(),
+            onNotAuthenticated: { _ in notAuthenticatedCalled += 1 },
+            enrichRequestWithToken: { request, _ in request },
+            isAuthenticated: { _ in .needsRefresh(onErrorMessage: nil) },
+            authenticationSession: AuthenticationSession()
+        )
+        checkForMemoryLeaks(sut)
+        var receivedResult: HTTPClient.Result?
+
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com")!)) { receivedResult = $0 }.resume()
+        httpClientSpy.completes(withStatusCode: 401, data: Data())
+
+        switch receivedResult {
+        case .failure(let error):
+            XCTAssertEqual(error as? ServiceError, ServiceError.internal, "Nothing else reports this failure, so the request does")
+        default:
+            XCTFail("Expected failure, but got \(String(describing: receivedResult))")
+        }
+        XCTAssertEqual(notAuthenticatedCalled, 0)
+        XCTAssertEqual(storage.get(), "valid_token")
+    }
+
+    func test_dispatch_withCredentials_afterSessionEnded_sendsNothingUntilLogIn() {
+        let storage = InMemoryStorage<String>()
+        let httpClientSpy = HTTPClientSpy()
+        let credentials = AuthenticationCredentials(
+            session: AuthenticationSession(),
+            accessTokenStorage: storage,
+            refreshTokenStorage: InMemoryStorage<String>()
+        )
+        let sut = AuthenticatedHTTPClientDecorator(
+            decoratee: httpClientSpy,
+            credentials: credentials,
+            enrichRequestWithToken: { request, token in
+                var request = request
+                request.setValue(token, forHTTPHeaderField: "Authorization")
+                return request
+            },
+            isAuthenticated: { _, response in response.statusCode == 401 ? .logout(message: nil) : .authenticated }
+        )
+        checkForMemoryLeaks(sut)
+        credentials.logIn(accessToken: "old_token", refreshToken: nil)
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com/1")!)) { _ in }.resume()
+        httpClientSpy.completes(withStatusCode: 401, data: Data())
+
+        storage.set(model: "token_stored_outside_credentials")
+        var receivedResult: HTTPClient.Result?
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com/2")!)) { receivedResult = $0 }.resume()
+
+        XCTAssertEqual(httpClientSpy.requestedURLs.count, 1, "Expected no request before logIn")
+        switch receivedResult {
+        case .failure(let error):
+            XCTAssertEqual(error as? ServiceError, ServiceError.cancelled)
+        default:
+            XCTFail("Expected failure, but got \(String(describing: receivedResult))")
+        }
+
+        credentials.logIn(accessToken: "new_token", refreshToken: nil)
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com/3")!)) { _ in }.resume()
+
+        XCTAssertEqual(httpClientSpy.requestedURLRequests.last?.value(forHTTPHeaderField: "Authorization"), "new_token")
+    }
+
     func test_dispatch_triggersOnNotAuthenticatedOnNeedsRefreshAndRefreshFailure() {
         var onNotAuthenticatedCalled = 0
         let (sut, storage, httpClientSpy, tokenRefresherSpy) = makeSUT(
@@ -72,7 +204,9 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         tokenRefresherSpy.complete(with: .failure(.internal))
         
         XCTAssertEqual(onNotAuthenticatedCalled, 1)
-        XCTAssertNil(receivedResult, "Expected no result fired to client, but got \(String(describing: receivedResult))")
+        guard case .failure = receivedResult else {
+            return XCTFail("Refresh failure must finish the original request")
+        }
         XCTAssertEqual(tokenRefresherSpy.refreshCalledCount, 1, "Expected token refresher to be called only once")
         XCTAssertEqual(httpClientSpy.requestedURLs.count, 1, "Expected only one request attempt")
     }
@@ -184,12 +318,43 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         
         switch receivedResult {
         case .failure(let error):
-            XCTAssertEqual(error as? ServiceError, ServiceError.internal)
+            XCTAssertEqual(error as? ServiceError, ServiceError.cancelled)
         default:
             XCTFail("Expected failure, but got \(String(describing: receivedResult))")
         }
     }
     
+    func test_parallelExpiredRequests_useRefresherForFirstRequestURL() throws {
+        let selectedRefresher = TokenRefresherSpy()
+        var initiatingURLs: [URL] = []
+        let (sut, storage, httpClientSpy, defaultRefresher) = makeSUT(
+            makeTokenRefresherForURL: { url in
+                initiatingURLs.append(url)
+                return selectedRefresher
+            },
+            isAuthenticated: { _, response in
+                response.statusCode == 401 ? .needsRefresh(onErrorMessage: nil) : .authenticated
+            }
+        )
+        storage.set(model: "old_token")
+        let first = try XCTUnwrap(URL(string: "https://first.example/resource"))
+        let second = try XCTUnwrap(URL(string: "https://second.example/resource"))
+
+        sut.dispatch(URLRequest(url: first)) { _ in }.resume()
+        sut.dispatch(URLRequest(url: second)) { _ in }.resume()
+        httpClientSpy.completes(withStatusCode: 401, data: Data(), at: 1)
+        httpClientSpy.completes(withStatusCode: 401, data: Data(), at: 0)
+
+        XCTAssertEqual(initiatingURLs, [second])
+        XCTAssertEqual(selectedRefresher.refreshCalledCount, 1)
+        XCTAssertEqual(defaultRefresher.refreshCalledCount, 0)
+
+        selectedRefresher.complete(with: .success(Tokens(accessToken: "new_token")))
+        XCTAssertEqual(httpClientSpy.requestedURLs, [first, second, second, first])
+        httpClientSpy.completes(withStatusCode: 200, data: Data(), at: 2)
+        httpClientSpy.completes(withStatusCode: 200, data: Data(), at: 3)
+    }
+
     func test_dispatch_withAccessTokenAndSuccessfulRetryAfterTokenRefresh_completesSuccessfullyWithNewToken() {
         let tokenRefresherSpy = TokenRefresherSpy()
         let (sut, storage, httpClientSpy, _) = makeSUT(
@@ -206,7 +371,7 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         
         httpClientSpy.completes(withStatusCode: 401, data: Data("data".utf8))
         tokenRefresherSpy.complete(with: .success(Tokens(accessToken: "new_token")))
-        httpClientSpy.completes(withStatusCode: 200, data: Data("data1".utf8))
+        httpClientSpy.completes(withStatusCode: 200, data: Data("data1".utf8), at: 1)
         
         switch receivedResult {
         case .success((let data, let response)):
@@ -400,17 +565,21 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         XCTAssertEqual(httpClientSpy.requestedURLs.count, 1)
         XCTAssertEqual(accessStorage.get(), nil)
         XCTAssertEqual(refreshStorage.get(), nil)
-        XCTAssertNil(receivedResult)
+        guard case .failure = receivedResult else {
+            return XCTFail("An empty refreshed access token must finish the original request")
+        }
         XCTAssertEqual(notAuthenticatedCalled, 1)
     }
     
     func test_refreshToken_refreshSucceeds_returnsTokens() {
         let refreshStorage = InMemoryStorage<String>()
         let tokenRefresherSpy = TokenRefresherSpy()
-        let (sut, accessStorage, httpClientSpy, _) = makeSUT(
+        let (sut, accessStorage, _, _) = makeSUT(
             tokenRefresher: tokenRefresherSpy,
             refreshStorage: refreshStorage
         )
+        accessStorage.set(model: "old_access")
+        refreshStorage.set(model: "old_refresh")
         let exp = expectation(description: "Wait for completion")
         var receivedTokens: Tokens?
         sut.refreshToken(completion: { tokens in
@@ -420,15 +589,18 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         tokenRefresherSpy.complete(with: .success(Tokens(accessToken: "new_token")))
         wait(for: [exp], timeout: 1.0)
         XCTAssertEqual(receivedTokens?.accessToken, "new_token")
+        XCTAssertEqual(tokenRefresherSpy.refreshCalledCount, 1)
     }
     
     func test_refreshToken_refreshSucceedsWithEmptyAccessToken_returnsNil() {
         let refreshStorage = InMemoryStorage<String>()
         let tokenRefresherSpy = TokenRefresherSpy()
-        let (sut, accessStorage, httpClientSpy, _) = makeSUT(
+        let (sut, accessStorage, _, _) = makeSUT(
             tokenRefresher: tokenRefresherSpy,
             refreshStorage: refreshStorage
         )
+        accessStorage.set(model: "old_access")
+        refreshStorage.set(model: "old_refresh")
         let exp = expectation(description: "Wait for completion")
         var receivedTokens: Tokens?
         sut.refreshToken(completion: { tokens in
@@ -438,15 +610,18 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         tokenRefresherSpy.complete(with: .success(Tokens(accessToken: "")))
         wait(for: [exp], timeout: 1.0)
         XCTAssertNil(receivedTokens)
+        XCTAssertEqual(tokenRefresherSpy.refreshCalledCount, 1)
     }
     
     func test_refreshToken_refreshFails_returnsNil() {
         let refreshStorage = InMemoryStorage<String>()
         let tokenRefresherSpy = TokenRefresherSpy()
-        let (sut, accessStorage, httpClientSpy, _) = makeSUT(
+        let (sut, accessStorage, _, _) = makeSUT(
             tokenRefresher: tokenRefresherSpy,
             refreshStorage: refreshStorage
         )
+        accessStorage.set(model: "old_access")
+        refreshStorage.set(model: "old_refresh")
         let exp = expectation(description: "Wait for completion")
         var receivedTokens: Tokens?
         sut.refreshToken(completion: { tokens in
@@ -456,6 +631,7 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         tokenRefresherSpy.complete(with: .failure(ServiceError.internal))
         wait(for: [exp], timeout: 1.0)
         XCTAssertNil(receivedTokens)
+        XCTAssertEqual(tokenRefresherSpy.refreshCalledCount, 1)
     }
     
 //    func test_noRaceConditionWhenMultipleRequestsUseSameToken() {
@@ -643,17 +819,22 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         
         let exp1 = expectation(description: "Wait for request 1")
         
+        let started = DispatchGroup()
+        started.enter()
         DispatchQueue.global().async {
+            defer { started.leave() }
             sut.dispatch(request1) { result in
             }.resume()
         }
         
+        started.enter()
         DispatchQueue.global().async {
+            defer { started.leave() }
             sut.dispatch(request2) { result in
             }.resume()
         }
         
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        started.notify(queue: .main) {
             httpClientSpy.completes(withStatusCode: 401, data: Data(), at: 0)
             httpClientSpy.completes(withStatusCode: 401, data: Data(), at: 1)
             tokenRefresherSpy.complete(with: .failure(.internal))
@@ -734,9 +915,11 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         httpClientSpy.completes(withStatusCode: 403, data: Data())
         XCTAssertEqual(onNotAuthenticatedCalled, 1)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            storage.set(model: "new_valid_token")
-                        .sink { _ in exp.fulfill() }
-                        .store(in: &cancellables)
+            AuthenticatedHTTPClientDecorator.Session.shared.updateCredentials {
+                storage.set(model: "new_valid_token")
+                    .sink { _ in exp.fulfill() }
+                    .store(in: &cancellables)
+            }
             sut.dispatch(request2) { _ in
                 exp.fulfill()
             }.resume()
@@ -747,14 +930,136 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
         wait(for: [exp], timeout: 1.0)
         XCTAssertEqual(onNotAuthenticatedCalled, 2)
     }
-    
+
+    // MARK: - Authentication failure
+    func test_dispatch_withoutToken_reportsMissingToken() {
+        var failures: [AuthenticationFailure] = []
+        let (sut, _, _, _) = makeSUT(onNotAuthenticated: { failures.append($0) })
+        let sessionID = sut.authenticationSession.identifier
+
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com")!)) { _ in }.resume()
+
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertEqual(failures.first?.reason, .missingToken)
+        XCTAssertEqual(failures.first?.sessionID, sessionID)
+        XCTAssertNil(failures.first?.message)
+        XCTAssertNil(failures.first?.response)
+        XCTAssertNil(failures.first?.data)
+    }
+
+    func test_dispatch_withLogoutResponse_reportsThatResponse() {
+        var failures: [AuthenticationFailure] = []
+        let (sut, storage, httpClientSpy, _) = makeSUT(
+            isAuthenticated: { _ in .logout(message: "Blocked") },
+            onNotAuthenticated: { failures.append($0) }
+        )
+        storage.set(model: "valid_token")
+        let sessionID = sut.authenticationSession.identifier
+
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com/profile")!)) { _ in }.resume()
+        httpClientSpy.completes(withStatusCode: 403, data: Data("blocked".utf8))
+
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertEqual(failures.first?.reason, .rejected)
+        XCTAssertEqual(failures.first?.message, "Blocked")
+        XCTAssertEqual(failures.first?.sessionID, sessionID)
+        XCTAssertNotEqual(sut.authenticationSession.identifier, sessionID)
+        XCTAssertEqual(failures.first?.response?.url, URL(string: "http://test.com/profile"))
+        XCTAssertEqual(failures.first?.response?.statusCode, 403)
+        XCTAssertEqual(failures.first?.data, Data("blocked".utf8))
+    }
+
+    func test_dispatch_withFailedRefresh_reportsResponseThatStartedRefresh() {
+        var failures: [AuthenticationFailure] = []
+        let (sut, storage, httpClientSpy, tokenRefresherSpy) = makeSUT(
+            isAuthenticated: { _ in .needsRefresh(onErrorMessage: "Expired") },
+            onNotAuthenticated: { failures.append($0) }
+        )
+        storage.set(model: "valid_token")
+        let sessionID = sut.authenticationSession.identifier
+
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com/1")!)) { _ in }.resume()
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com/2")!)) { _ in }.resume()
+        httpClientSpy.completes(withStatusCode: 401, data: Data("second".utf8), at: 1)
+        httpClientSpy.completes(withStatusCode: 403, data: Data("first".utf8), at: 0)
+        XCTAssertTrue(failures.isEmpty)
+        tokenRefresherSpy.complete(with: .failure(.internal))
+
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertEqual(failures.first?.reason, .refreshFailed)
+        XCTAssertEqual(failures.first?.message, "Expired")
+        XCTAssertEqual(failures.first?.sessionID, sessionID)
+        XCTAssertEqual(failures.first?.response?.url, URL(string: "http://test.com/2"))
+        XCTAssertEqual(failures.first?.response?.statusCode, 401)
+        XCTAssertEqual(failures.first?.data, Data("second".utf8))
+    }
+
+    func test_dispatch_withRejectedRetry_reportsSecondResponse() {
+        var failures: [AuthenticationFailure] = []
+        let (sut, storage, httpClientSpy, tokenRefresherSpy) = makeSUT(
+            isAuthenticated: { _ in .needsRefresh(onErrorMessage: "Expired") },
+            onNotAuthenticated: { failures.append($0) }
+        )
+        storage.set(model: "valid_token")
+        let sessionID = sut.authenticationSession.identifier
+
+        sut.dispatch(URLRequest(url: URL(string: "http://test.com")!)) { _ in }.resume()
+        httpClientSpy.completes(withStatusCode: 401, data: Data("first".utf8), at: 0)
+        tokenRefresherSpy.complete(with: .success(Tokens(accessToken: "new_token")))
+        XCTAssertTrue(failures.isEmpty)
+        httpClientSpy.completes(withStatusCode: 403, data: Data("second".utf8), at: 1)
+
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertEqual(failures.first?.reason, .retryRejected)
+        XCTAssertEqual(failures.first?.message, "Expired")
+        XCTAssertEqual(failures.first?.sessionID, sessionID, "A successful refresh keeps the session")
+        XCTAssertEqual(failures.first?.response?.statusCode, 403)
+        XCTAssertEqual(failures.first?.data, Data("second".utf8))
+    }
+
+    func test_refreshToken_withoutInitiatingResponse_reportsFailureWithoutResponse() {
+        var failures: [AuthenticationFailure] = []
+        let (sut, storage, _, tokenRefresherSpy) = makeSUT(onNotAuthenticated: { failures.append($0) })
+        storage.set(model: "valid_token")
+
+        sut.refreshToken(for: "valid_token", completion: nil, compositeTask: CompositeHTTPClientTask())
+        tokenRefresherSpy.complete(with: .failure(.internal))
+
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertEqual(failures.first?.reason, .refreshFailed)
+        XCTAssertNil(failures.first?.response)
+        XCTAssertNil(failures.first?.data)
+    }
+
+    func test_invalidateAuthentication_reportsFailureOfCurrentSessionOnce() {
+        var failures: [AuthenticationFailure] = []
+        let (sut, storage, _, _) = makeSUT(onNotAuthenticated: { failures.append($0) })
+        storage.set(model: "valid_token")
+        let sessionID = sut.authenticationSession.identifier
+
+        sut.invalidateAuthentication(AuthenticationFailure(reason: .rejected, sessionID: UUID()))
+        XCTAssertTrue(failures.isEmpty, "A failure of another session must not end this one")
+        XCTAssertEqual(storage.get(), "valid_token")
+
+        let failure = AuthenticationFailure(reason: .retryRejected, message: "Expired", sessionID: sessionID)
+        sut.invalidateAuthentication(failure, accessToken: "valid_token")
+        sut.invalidateAuthentication(failure, accessToken: "valid_token")
+
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertEqual(failures.first?.reason, .retryRejected)
+        XCTAssertEqual(failures.first?.message, "Expired")
+        XCTAssertNil(storage.get())
+    }
+
     // MARK: - Helpers
     private func makeSUT(
         tokenRefresher: TokenRefresherSpy = TokenRefresherSpy(),
+        makeTokenRefresherForURL: ((URL) -> TokenRefresher?)? = nil,
         storage: InMemoryStorage<String> = InMemoryStorage<String>(),
         refreshStorage: InMemoryStorage<String> = InMemoryStorage<String>(),
         isAuthenticated: @escaping AuthenticatedHTTPClientDecorator.AuthenticationPolicy = { _ in .authenticated },
-        onNotAuthenticated: ((String?) -> Void)? = nil,
+        onNotAuthenticated: ((AuthenticationFailure) -> Void)? = nil,
+        onRefreshConnectionError: ((UUID) -> Void)? = nil,
         queue: DispatchQueue = DispatchQueue(label: "com.wrapkit.tokenLock"),
         httpClientSpy: HTTPClientSpy = HTTPClientSpy(),
         file: StaticString = #file,
@@ -770,7 +1075,9 @@ class AuthenticatedHTTPClientDecoratorTests: XCTestCase {
             accessTokenStorage: storage,
             refreshTokenStorage: refreshStorage,
             tokenRefresher: tokenRefresher,
+            makeTokenRefresherForURL: makeTokenRefresherForURL,
             onNotAuthenticated: onNotAuthenticated,
+            onRefreshConnectionError: onRefreshConnectionError,
             enrichRequestWithToken: { request, token in
                 var req = request
                 req.setValue(token, forHTTPHeaderField: "Authorization")
