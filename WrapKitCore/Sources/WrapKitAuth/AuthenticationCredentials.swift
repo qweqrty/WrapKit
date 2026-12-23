@@ -136,7 +136,7 @@ public extension AuthenticatedHTTPClientDecorator {
         credentials: AuthenticationCredentials,
         tokenRefresher: TokenRefresher? = nil,
         makeTokenRefresherForURL: ((URL) -> TokenRefresher?)? = nil,
-        onNotAuthenticated: ((String?) -> Void)? = nil,
+        onNotAuthenticated: ((AuthenticationFailure) -> Void)? = nil,
         onRefreshConnectionError: ((UUID) -> Void)? = nil,
         enrichRequestWithToken: @escaping EnrichRequestWithToken,
         isAuthenticated: @escaping AuthenticationPolicy

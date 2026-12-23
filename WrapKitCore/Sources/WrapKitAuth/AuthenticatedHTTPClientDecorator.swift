@@ -132,6 +132,8 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         let accessToken: String
         let refreshToken: String?
         let refresher: TokenRefresher
+        /// Reported when the refresh fails.
+        let failure: AuthenticationFailure
         var waiters: [(id: UUID, completion: (RefreshOutcome) -> Void)] = []
         let task = CompositeHTTPClientTask()
     }
@@ -154,7 +156,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
     private let refreshTokenStorage: any Storage<String>
     private let tokenRefresher: TokenRefresher?
     private let makeTokenRefresherForURL: ((URL) -> TokenRefresher?)?
-    private let onNotAuthenticated: ((String?) -> Void)?
+    private let onNotAuthenticated: ((AuthenticationFailure) -> Void)?
     private let onRefreshConnectionError: ((UUID) -> Void)?
     private let enrichRequestWithToken: EnrichRequestWithToken
     private let isAuthenticated: AuthenticationPolicy
@@ -162,6 +164,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
 
     public var authenticationSession: Session { session }
 
+    /// `onNotAuthenticated` runs once per session, after the client has ended it and cleared both tokens.
     /// Pass `onRefreshConnectionError` to keep the session on a refresh connectivity error.
     /// The callback runs once for the shared refresh operation.
     public init(
@@ -170,7 +173,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         refreshTokenStorage: any Storage<String>,
         tokenRefresher: TokenRefresher? = nil,
         makeTokenRefresherForURL: ((URL) -> TokenRefresher?)? = nil,
-        onNotAuthenticated: ((String?) -> Void)? = nil,
+        onNotAuthenticated: ((AuthenticationFailure) -> Void)? = nil,
         onRefreshConnectionError: ((UUID) -> Void)? = nil,
         enrichRequestWithToken: @escaping EnrichRequestWithToken,
         isAuthenticated: @escaping AuthenticationPolicy,
@@ -213,7 +216,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         guard let accessToken, !accessToken.isEmpty else {
             // No session to send the request in: cancelled, as in `.logout` below.
             result.finish(.failure(ServiceError.cancelled))
-            handleUnauthenticated(message: nil, sessionID: sessionID, token: accessToken)
+            handleUnauthenticated(AuthenticationFailure(reason: .missingToken, sessionID: sessionID), token: accessToken)
             return task
         }
         dispatch(request, token: accessToken, sessionID: sessionID, canRefresh: true, task: task, result: result)
@@ -245,15 +248,23 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
                     // The response ends the session. Its request is cancelled like every other request of
                     // the session, so the caller shows no error of its own: `onNotAuthenticated` reports it.
                     result.finish(.failure(ServiceError.cancelled))
-                    self.handleUnauthenticated(message: message, sessionID: sessionID, token: token)
+                    self.handleUnauthenticated(
+                        AuthenticationFailure(reason: .rejected, message: message, sessionID: sessionID,
+                                              response: value.response, data: value.data),
+                        token: token
+                    )
                 case .needsRefresh(let message):
                     guard canRefresh else {
                         // Ends the session, as `.logout` does.
                         result.finish(.failure(ServiceError.cancelled))
-                        self.handleUnauthenticated(message: message, sessionID: sessionID, token: token)
+                        self.handleUnauthenticated(
+                            AuthenticationFailure(reason: .retryRejected, message: message, sessionID: sessionID,
+                                                  response: value.response, data: value.data),
+                            token: token
+                        )
                         return
                     }
-                    self.refreshToken(for: token, sessionID: sessionID, message: message, initiatingURL: request.url,
+                    self.refreshToken(for: token, sessionID: sessionID, message: message, initiatingResponse: value,
                                       compositeTask: task) { [weak self, task] outcome in
                         guard let self, !task.isCancelled, !result.isFinished else { return }
                         switch outcome {
@@ -277,14 +288,18 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         refreshToken(for: snapshot.1, sessionID: snapshot.0, message: message, completion: completion, compositeTask: compositeTask)
     }
 
-    public func refreshToken(for accessToken: String?, sessionID: UUID? = nil, message: String? = nil, initiatingURL: URL? = nil,
+    /// `initiatingResponse` is the response that asked for the refresh. Its URL selects the refresher
+    /// (see `makeTokenRefresherForURL`), and a failed refresh is reported with it.
+    public func refreshToken(for accessToken: String?, sessionID: UUID? = nil, message: String? = nil,
+                             initiatingResponse: (data: Data, response: HTTPURLResponse)? = nil,
                              completion: ((Tokens?) -> Void)?, compositeTask: CompositeHTTPClientTask) {
-        refreshToken(for: accessToken, sessionID: sessionID, message: message, initiatingURL: initiatingURL,
+        refreshToken(for: accessToken, sessionID: sessionID, message: message, initiatingResponse: initiatingResponse,
                      compositeTask: compositeTask) { completion?($0.tokens) }
     }
 
     /// The refresh behind the public `refreshToken(for:...)`, which also tells why a request got no tokens.
-    private func refreshToken(for accessToken: String?, sessionID: UUID?, message: String?, initiatingURL: URL?,
+    private func refreshToken(for accessToken: String?, sessionID: UUID?, message: String?,
+                              initiatingResponse: (data: Data, response: HTTPURLResponse)?,
                               compositeTask: CompositeHTTPClientTask, completion: @escaping (RefreshOutcome) -> Void) {
         let expectedSession = sessionID ?? session.identifier
         let result = AuthenticationCompletion<RefreshOutcome>(completion)
@@ -311,12 +326,24 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
                 return
             }
             if session.refresh == nil {
-                let requestRefresher = initiatingURL.flatMap { makeTokenRefresherForURL?($0) }
+                let requestRefresher = initiatingResponse?.response.url.flatMap { makeTokenRefresherForURL?($0) }
                 guard let refresher = requestRefresher ?? tokenRefresher else {
                     shouldComplete = true
                     return
                 }
-                let operation = Refresh(sessionID: expectedSession, accessToken: current, refreshToken: refreshTokenStorage.get(), refresher: refresher)
+                let operation = Refresh(
+                    sessionID: expectedSession,
+                    accessToken: current,
+                    refreshToken: refreshTokenStorage.get(),
+                    refresher: refresher,
+                    failure: AuthenticationFailure(
+                        reason: .refreshFailed,
+                        message: message,
+                        sessionID: expectedSession,
+                        response: initiatingResponse?.response,
+                        data: initiatingResponse?.data
+                    )
+                )
                 session.refresh = operation
                 start = operation
             }
@@ -352,7 +379,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
             guard session.refresh?.id == operation.id else { return nil }
             return operation.refresher.refreshTask { [session, accessTokenStorage, refreshTokenStorage, onNotAuthenticated, onRefreshConnectionError] response in
                 Self.onMain {
-                    Self.completeRefresh(operation, with: response, message: message, session: session,
+                    Self.completeRefresh(operation, with: response, session: session,
                                          accessTokenStorage: accessTokenStorage, refreshTokenStorage: refreshTokenStorage,
                                          onNotAuthenticated: onNotAuthenticated, onRefreshConnectionError: onRefreshConnectionError)
                 }
@@ -361,14 +388,14 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         if let refreshTask { operation.task.add(refreshTask) }
     }
 
-    public func invalidateAuthentication(message: String? = nil, sessionID: UUID, accessToken: String? = nil) {
+    public func invalidateAuthentication(_ failure: AuthenticationFailure, accessToken: String? = nil) {
         let token = accessToken ?? session.synchronized { accessTokenStorage.get() }
-        handleUnauthenticated(message: message, sessionID: sessionID, token: token)
+        handleUnauthenticated(failure, token: token)
     }
 
-    private static func completeRefresh(_ operation: Refresh, with response: Result<Tokens, ServiceError>, message: String?,
+    private static func completeRefresh(_ operation: Refresh, with response: Result<Tokens, ServiceError>,
                                         session: Session, accessTokenStorage: any Storage<String>,
-                                        refreshTokenStorage: any Storage<String>, onNotAuthenticated: ((String?) -> Void)?,
+                                        refreshTokenStorage: any Storage<String>, onNotAuthenticated: ((AuthenticationFailure) -> Void)?,
                                         onRefreshConnectionError: ((UUID) -> Void)?) {
         var tokens: Tokens?
         var waiters: [(id: UUID, completion: (RefreshOutcome) -> Void)] = []
@@ -421,7 +448,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
             }
         }
         session.deliver(invalidations + [{
-            if notify, session.identifier == notificationSession { onNotAuthenticated?(message) }
+            if notify, session.identifier == notificationSession { onNotAuthenticated?(operation.failure) }
             let outcome = tokens.map { RefreshOutcome.refreshed($0) } ?? (connectionFailed ? .connectionLost : .failed)
             waiters.forEach { $0.completion(outcome) }
             if connectionFailed, session.identifier == operation.sessionID {
@@ -450,15 +477,15 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
         return session.identifier == sessionID
     }
 
-    private func handleUnauthenticated(message: String?, sessionID: UUID, token: String?) {
+    private func handleUnauthenticated(_ failure: AuthenticationFailure, token: String?) {
         guard Thread.isMainThread else {
-            Self.onMain { [self] in handleUnauthenticated(message: message, sessionID: sessionID, token: token) }
+            Self.onMain { [self] in handleUnauthenticated(failure, token: token) }
             return
         }
         var invalidations: [() -> Void] = []
         var notificationSession: UUID?
         let notify = session.synchronized { () -> Bool in
-            guard session.identifier == sessionID, accessTokenStorage.get() == token else { return false }
+            guard session.identifier == failure.sessionID, accessTokenStorage.get() == token else { return false }
             let notify = Self.clearCredentialsLocked(session: session, access: accessTokenStorage, refresh: refreshTokenStorage)
             if notify {
                 invalidations = session.endAuthenticationLocked()
@@ -467,7 +494,7 @@ public class AuthenticatedHTTPClientDecorator: HTTPClient {
             return notify
         }
         session.deliver(invalidations + [{
-            if notify, self.session.identifier == notificationSession { self.onNotAuthenticated?(message) }
+            if notify, self.session.identifier == notificationSession { self.onNotAuthenticated?(failure) }
         }])
     }
 }
