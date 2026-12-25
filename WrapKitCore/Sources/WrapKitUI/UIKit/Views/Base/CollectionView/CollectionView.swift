@@ -9,8 +9,15 @@
 import UIKit
 
 open class CollectionView: UICollectionView {
+    var onDidMoveToWindow: (() -> Void)?
+
     private var adjustHeight = false
     
+    open override func didMoveToWindow() {
+        super.didMoveToWindow()
+        onDidMoveToWindow?()
+    }
+
     open override func reloadData() {
         super.reloadData()
         self.invalidateIntrinsicContentSize()
