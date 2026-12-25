@@ -712,6 +712,9 @@ private final class SUIVectorImageRasterCache {
                 } else {
                     let imageView = UIImageView()
                     imageView.overrideUserInterfaceStyle = traits.userInterfaceStyle
+                    if #available(iOS 17.0, tvOS 17.0, *) {
+                        imageView.updateTraitsIfNeeded()
+                    }
                     imageView.bounds = CGRect(origin: .zero, size: image.size)
                     imageView.contentMode = .scaleToFill
                     imageView.layer.contentsScale = format.scale
