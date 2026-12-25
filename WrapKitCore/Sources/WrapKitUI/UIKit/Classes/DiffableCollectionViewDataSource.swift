@@ -94,6 +94,27 @@ public final class DiffableCollectionViewDataSource<Header, Cell: Hashable, Foot
         
         collectionView.dataSource = self
         collectionView.delegate = self
+
+        (collectionView as? CollectionView)?.onDidMoveToWindow = { [weak self] in
+            guard let self else { return }
+            if self.collectionView?.window == nil {
+                self.pauseTimersIfNeeded()
+            } else {
+                self.resumeTimersIfNeeded()
+            }
+        }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(pauseTimersIfNeeded),
+            name: UIApplication.didEnterBackgroundNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(resumeTimersIfNeeded),
+            name: UIApplication.willEnterForegroundNotification,
+            object: nil
+        )
     }
     
     deinit {
@@ -311,6 +332,7 @@ public final class DiffableCollectionViewDataSource<Header, Cell: Hashable, Foot
     // MARK: - Carousel Autoscroll
     private func reconfigureAutoscrollTimers() {
         invalidateAllTimers()
+        if let collectionView = collectionView as? CollectionView, collectionView.window == nil { return }
 
         for (section, config) in carouselConfigs where config.isAutoscrollEnabled {
             let timer = Timer.scheduledTimer(withTimeInterval: config.scrollInterval, repeats: true) { [weak self] _ in
@@ -325,11 +347,12 @@ public final class DiffableCollectionViewDataSource<Header, Cell: Hashable, Foot
         scrollTimers.removeAll()
     }
 
-    private func pauseTimersIfNeeded() {
+    @objc private func pauseTimersIfNeeded() {
         invalidateAllTimers()
     }
     
-    private func resumeTimersIfNeeded() {
+    @objc private func resumeTimersIfNeeded() {
+        scrollState = .idle
         reconfigureAutoscrollTimers()
     }
     
@@ -342,13 +365,11 @@ public final class DiffableCollectionViewDataSource<Header, Cell: Hashable, Foot
 
     public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         if !decelerate {
-            scrollState = .idle
             resumeTimersIfNeeded()
         }
     }
 
     public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        scrollState = .idle
         resumeTimersIfNeeded()
     }
     
