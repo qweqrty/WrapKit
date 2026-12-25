@@ -283,6 +283,161 @@ final class PaginationPresenterTests: XCTestCase {
         
         wait(for: [expectation], timeout: 2.0)
     }
+
+    // MARK: - Overlapping requests and paging after refresh
+
+    func test_loadNextPage_whilePreviousPageIsLoading_doesNotSkipPages() {
+        // GIVEN
+        let components = makeSUT()
+        let sut = components.sut
+        sut.refresh()
+        complete(components, at: 0, totalItems: 45)
+
+        // WHEN
+        sut.loadNextPage()
+        sut.loadNextPage()
+        sut.loadNextPage()
+        XCTAssertEqual(components.serviceSpy.requests.map(\.page), [1, 2])
+        complete(components, at: 1, totalItems: 45)
+        sut.loadNextPage()
+
+        // THEN
+        XCTAssertEqual(components.serviceSpy.requests.map(\.page), [1, 2, 3])
+    }
+
+    func test_loadNextPage_whileRefreshIsLoading_sendsNoRequest() {
+        // GIVEN
+        let components = makeSUT()
+        let sut = components.sut
+        sut.refresh()
+        complete(components, at: 0, totalItems: 45)
+
+        // WHEN
+        sut.refresh()
+        sut.loadNextPage()
+
+        // THEN
+        XCTAssertEqual(components.serviceSpy.requests.map(\.page), [1, 1])
+    }
+
+    func test_loadNextPage_afterError_requestsSamePageAgain() {
+        // GIVEN
+        let components = makeSUT()
+        let sut = components.sut
+        sut.refresh()
+        complete(components, at: 0, totalItems: 45)
+
+        // WHEN
+        sut.loadNextPage()
+        components.serviceSpy.complete(with: .failure(.connectivity), at: 1)
+        waitForMainQueue()
+        sut.loadNextPage()
+        complete(components, at: 2, totalItems: 45)
+
+        // THEN
+        XCTAssertEqual(components.serviceSpy.requests.map(\.page), [1, 2, 2])
+        XCTAssertEqual(displayedIds(components), ids(1...20))
+    }
+
+    func test_loadNextPage_afterFirstPageError_requestsFirstPage() {
+        // GIVEN
+        let components = makeSUT()
+        let sut = components.sut
+        sut.refresh()
+        components.serviceSpy.complete(with: .failure(.connectivity), at: 0)
+        waitForMainQueue()
+
+        // WHEN
+        sut.loadNextPage()
+        complete(components, at: 1, totalItems: 45)
+
+        // THEN
+        XCTAssertEqual(components.serviceSpy.requests.map(\.page), [1, 1])
+        XCTAssertEqual(displayedIds(components), ids(1...10))
+    }
+
+    func test_loadNextPage_calledWhileViewDisplaysModel_sendsRequest() {
+        // GIVEN
+        let components = makeSUT()
+        let sut = components.sut
+        let view = PaginationViewStub()
+        sut.refresh()
+        complete(components, at: 0, totalItems: 45)
+        sut.view = view
+        view.onDisplayModel = { [weak sut] in sut?.loadNextPage() }
+
+        // WHEN
+        sut.loadNextPage()
+        complete(components, at: 1, totalItems: 45)
+
+        // THEN
+        XCTAssertEqual(components.serviceSpy.requests.map(\.page), [1, 2, 3])
+        XCTAssertEqual(view.isLoadingSubsequentPage, true)
+    }
+
+    func test_refresh_afterPartiallyFilledLastPage_continuesWithoutRepeatsAndGaps() {
+        // GIVEN
+        let components = makeSUT()
+        let sut = components.sut
+        sut.refresh()
+        complete(components, at: 0, totalItems: 25)
+        sut.loadNextPage()
+        complete(components, at: 1, totalItems: 25)
+        sut.loadNextPage()
+        complete(components, at: 2, totalItems: 25)
+        XCTAssertEqual(displayedIds(components), ids(1...25))
+
+        // WHEN
+        sut.refresh()
+        complete(components, at: 3, totalItems: 45)
+        sut.loadNextPage()
+        complete(components, at: 4, totalItems: 45)
+        sut.loadNextPage()
+        complete(components, at: 5, totalItems: 45)
+
+        // THEN
+        XCTAssertEqual(displayedIds(components), ids(1...45))
+    }
+
+    func test_refresh_whenServiceLimitsPerPage_continuesAfterReceivedItems() {
+        // GIVEN
+        let components = makeSUT()
+        let sut = components.sut
+        sut.refresh()
+        complete(components, at: 0, totalItems: 45)
+        sut.loadNextPage()
+        complete(components, at: 1, totalItems: 45)
+        sut.loadNextPage()
+        complete(components, at: 2, totalItems: 45)
+
+        // WHEN
+        sut.refresh()
+        complete(components, at: 3, totalItems: 45, maxPerPage: 20)
+        sut.loadNextPage()
+        complete(components, at: 4, totalItems: 45, maxPerPage: 20)
+
+        // THEN
+        XCTAssertEqual(displayedIds(components), ids(1...30))
+    }
+
+    func test_refresh_whileNextPageIsLoading_ignoresLateNextPage() {
+        // GIVEN
+        let components = makeSUT()
+        let sut = components.sut
+        sut.refresh()
+        complete(components, at: 0, totalItems: 45)
+        sut.loadNextPage()
+
+        // WHEN
+        sut.refresh()
+        complete(components, at: 2, totalItems: 45)
+        complete(components, at: 1, totalItems: 45)
+
+        // THEN
+        XCTAssertEqual(displayedIds(components), ids(1...10))
+        XCTAssertEqual(components.storage.get()?.map(\.id), ids(1...10))
+        XCTAssertEqual(components.viewSpy.capturedDisplayModel.count, 2)
+    }
 }
 
 fileprivate extension PaginationPresenterTests {
@@ -316,6 +471,54 @@ fileprivate extension PaginationPresenterTests {
         let storage: any Storage<[TestItem]>
     }
     
+    final class PaginationViewStub: PaginationViewOutput {
+        var onDisplayModel: (() -> Void)?
+        private(set) var isLoadingSubsequentPage: Bool?
+
+        func display(model: [TestPresentableItem], hasMore: Bool) { onDisplayModel?() }
+        func display(isLoadingFirstPage: Bool) {}
+        func display(isLoadingSubsequentPage: Bool) { self.isLoadingSubsequentPage = isLoadingSubsequentPage }
+        func display(errorAtFirstPage: ServiceError) {}
+        func display(errorAtSubsequentPage: ServiceError) {}
+    }
+
+    /// Answers the request at `index` like a page-based backend that stores items "1"..."totalItems".
+    func complete(
+        _ components: SUTComponents,
+        at index: Int,
+        totalItems: Int,
+        maxPerPage: Int = .max,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) {
+        guard components.serviceSpy.requests.indices.contains(index) else {
+            return XCTFail("No request at index \(index)", file: file, line: line)
+        }
+        let request = components.serviceSpy.requests[index]
+        let perPage = min(request.perPage, maxPerPage)
+        let items = (1...totalItems)
+            .dropFirst((request.page - 1) * perPage)
+            .prefix(perPage)
+            .map { TestItem(id: "\($0)", value: "Item \($0)") }
+        let totalPages = (totalItems + perPage - 1) / perPage
+        components.serviceSpy.complete(with: .success(.init(items: items, totalPages: totalPages)), at: index)
+        waitForMainQueue()
+    }
+
+    func waitForMainQueue() {
+        let expectation = expectation(description: "Main queue drained")
+        DispatchQueue.main.async { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+    }
+
+    func displayedIds(_ components: SUTComponents) -> [String]? {
+        components.viewSpy.capturedDisplayModel.last?.model.map(\.id)
+    }
+
+    func ids(_ range: ClosedRange<Int>) -> [String] {
+        range.map(String.init)
+    }
+
     func makeSUT(
         initialPage: Int = 1,
         perPage: Int = 10,
