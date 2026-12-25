@@ -58,6 +58,21 @@ final class SUIImageViewAssetTintTests: XCTestCase {
         withExtendedLifetime(asset) {}
     }
 
+    func test_dynamicAsset_followsColorSchemeOutsideLayoutPass() throws {
+        let asset = makeAsset()
+        let image = asset.image(with: .init(userInterfaceStyle: .light))
+        for (scheme, style) in [(ColorScheme.light, UIUserInterfaceStyle.light), (.dark, .dark)] {
+            let renderer = ImageRenderer(content: SUIImageViewView(
+                model: .init(size: .init(width: 24, height: 24), image: .asset(image))
+            )
+            .environment(\.colorScheme, scheme)
+            .frame(width: 24, height: 24))
+            let actual = UIImage(cgImage: try XCTUnwrap(renderer.cgImage))
+            let expected = asset.image(with: .init(userInterfaceStyle: style))
+            XCTAssertEqual(try centerPixel(actual), try centerPixel(expected), "scheme=\(scheme)")
+        }
+    }
+
     private func makeAsset() -> UIImageAsset {
         let asset = UIImageAsset()
         for (style, color) in [(UIUserInterfaceStyle.light, UIColor.lightGray), (.dark, .systemBlue)] {
