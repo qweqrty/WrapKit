@@ -66,7 +66,7 @@ public struct SUIRepresentableLabel: UIViewRepresentable {
             SUIRepresentableLabel(
                 model: .animated(
                     1.2, 225,
-                    mapToString: { .text($0.asString()) },
+                    mapToString: { .text($0.toAmountString()) },
                     animationStyle: .circle(lineColor: .red),
                     duration: 5,
                     completion: { print("completed") }
@@ -130,6 +130,12 @@ public struct SUIRepresentableLabel: UIViewRepresentable {
                         font: .systemFont(ofSize: 16, weight: Font.Weight(rawValue: 200)),
                         underlineStyle: .patternDot,
                         onTap: { print("didTap: patternDot ") }
+                    ),
+                    .init(
+                        text: "red 18 (strikethrough .single) \n\n",
+                        color: .red,
+                        font: .systemFont(ofSize: 18),
+                        strikethroughStyle: .single
                     ),
                     .init(
                         text: "The quick brown fox ",

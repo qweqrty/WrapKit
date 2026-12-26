@@ -105,6 +105,12 @@ private extension SplashPresenter {
                     underlineStyle: .patternDot
                 ),
                 .init(
+                    text: "red 18 (strikethrough .single) \n\n",
+                    color: .red,
+                    font: .systemFont(ofSize: 18),
+                    strikethroughStyle: .single
+                ),
+                .init(
                     text: "The quick brown fox ",
                     color: .black,
                     font: .boldSystemFont(ofSize: 25),
@@ -125,7 +131,7 @@ private extension SplashPresenter {
 //            
 //        }))
 //        textOutput?.display(model: .animated(123, 456, mapToString: { value in
-//                .text(value.asString(withDecimalPlaces: 2) + " som")
+//                .text(value.toAmountString(minimumFractionDigits: 2) + " som")
 //        }, animationStyle: .circle(lineColor: Color.blue), duration: 5, completion: {
 //            
 //        }))

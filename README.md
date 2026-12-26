@@ -4,9 +4,9 @@ SDK privacy declarations and release checks: [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Swift package products
 
-- `WrapKit` keeps the complete SDK import surface, including `AppPermissions` and media pickers. Existing `import WrapKit` clients continue to use the same public names, including module-qualified names such as `WrapKit.AppPermissions`, after rebuilding.
-- `WrapKitEssentials` contains the common, networking, storage, and UI helpers without `AppPermissions` or the media-picker implementation. Apps that do not use these features should depend on and import this product.
-- `WrapKitPlatformFeatures` adds permission helpers and media pickers and depends on Essentials. Import it explicitly when using these features with Essentials.
+- `WrapKit` keeps the complete SDK import surface, including `AppPermissions`, `CurrentLocationProvider` and media pickers. Existing `import WrapKit` clients continue to use the same public names, including module-qualified names such as `WrapKit.AppPermissions`, after rebuilding.
+- `WrapKitEssentials` contains the common, networking, storage, and UI helpers without `AppPermissions`, `CurrentLocationProvider` or the media-picker implementation. The location types (`CurrentLocation`, `CurrentLocationError`, `CurrentLocationProviding`) live in PlatformFeatures together with the provider. Apps that do not use these features should depend on and import this product.
+- `WrapKitPlatformFeatures` adds permission helpers, the Core Location provider and media pickers, and depends on Essentials. Import it explicitly when using these features with Essentials.
 - `WrapKitGame` depends on Essentials in SwiftPM, so game consumers do not acquire platform features transitively. The game API is unchanged.
 - `WrapKitTestUtils` uses Essentials for SwiftPM test helpers.
 

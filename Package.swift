@@ -46,6 +46,7 @@ let package = Package(
             path: "WrapKitCore/Sources",
             exclude: [
                 "WrapKitCommon/Presentation/UseCases/Permissions/AppPermissions.swift",
+                "WrapKitCommon/Presentation/UseCases/Location/CurrentLocationProvider.swift",
                 "WrapKitUI/UIKit/Screens/MediaPicker",
             ],
             resources: [.process("Resources/PrivacyInfo.xcprivacy")],
@@ -57,6 +58,7 @@ let package = Package(
             path: "WrapKitCore/Sources",
             sources: [
                 "WrapKitCommon/Presentation/UseCases/Permissions/AppPermissions.swift",
+                "WrapKitCommon/Presentation/UseCases/Location/CurrentLocationProvider.swift",
                 "WrapKitUI/UIKit/Screens/MediaPicker",
             ],
             swiftSettings: [.define("WRAPKIT_PLATFORM_FEATURES")]
@@ -85,6 +87,7 @@ let package = Package(
             dependencies: [
                 "WrapKit",
                 "WrapKitEssentials",
+                "WrapKitPlatformFeatures",
                 "WrapKitGame",
                 "WrapKitTestUtils",
                 "Kingfisher",
