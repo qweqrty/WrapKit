@@ -1,5 +1,9 @@
 import Foundation
+#if WRAPKIT_GAME_ESSENTIALS
+import WrapKitEssentials
+#else
 import WrapKit
+#endif
 
 public class GameStorages {
     public static let shared = GameStorages()

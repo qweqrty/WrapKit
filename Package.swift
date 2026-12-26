@@ -14,6 +14,12 @@ let package = Package(
             name: "WrapKit",
             targets: ["WrapKit"]),
         .library(
+            name: "WrapKitEssentials",
+            targets: ["WrapKitEssentials"]),
+        .library(
+            name: "WrapKitPlatformFeatures",
+            targets: ["WrapKitPlatformFeatures"]),
+        .library(
             name: "WrapKitGame",
             targets: ["WrapKitGame"]),
         .library(
@@ -27,41 +33,66 @@ let package = Package(
     targets: [
         .target(
             name: "WrapKit",
+            dependencies: ["WrapKitEssentials", "WrapKitPlatformFeatures"],
+            path: "WrapKitFacade",
+            resources: [.process("Resources/PrivacyInfo.xcprivacy")]
+        ),
+        .target(
+            name: "WrapKitEssentials",
             dependencies: [
                 "Kingfisher",
                 .product(name: "Lottie", package: "lottie-spm"),
             ],
             path: "WrapKitCore/Sources",
-            resources: [.process("Resources/PrivacyInfo.xcprivacy")]
+            exclude: [
+                "WrapKitCommon/Presentation/UseCases/Permissions/AppPermissions.swift",
+                "WrapKitUI/UIKit/Screens/MediaPicker",
+            ],
+            resources: [.process("Resources/PrivacyInfo.xcprivacy")],
+            swiftSettings: [.define("WRAPKIT_ESSENTIALS")]
+        ),
+        .target(
+            name: "WrapKitPlatformFeatures",
+            dependencies: ["WrapKitEssentials"],
+            path: "WrapKitCore/Sources",
+            sources: [
+                "WrapKitCommon/Presentation/UseCases/Permissions/AppPermissions.swift",
+                "WrapKitUI/UIKit/Screens/MediaPicker",
+            ],
+            swiftSettings: [.define("WRAPKIT_PLATFORM_FEATURES")]
         ),
         .target(
             name: "WrapKitGame",
             dependencies: [
-                "WrapKit",
+                "WrapKitEssentials",
                 .product(name: "Lottie", package: "lottie-spm"),
             ],
             path: "WrapKitGame/Sources",
-            resources: [.process("Resources/PrivacyInfo.xcprivacy")]
+            resources: [.process("Resources/PrivacyInfo.xcprivacy")],
+            swiftSettings: [.define("WRAPKIT_GAME_ESSENTIALS")]
         ),
         .target(
             name: "WrapKitTestUtils",
             dependencies: [
-                "WrapKit",
+                "WrapKitEssentials",
             ],
             path: "WrapKitCore/TestUtils",
+            swiftSettings: [.define("WRAPKIT_TESTUTILS_ESSENTIALS")],
             linkerSettings: [.linkedFramework("XCTest")]
         ),
         .testTarget(
             name: "WrapKitTests",
             dependencies: [
                 "WrapKit",
+                "WrapKitEssentials",
                 "WrapKitGame",
                 "WrapKitTestUtils",
                 "Kingfisher",
                 .product(name: "Lottie", package: "lottie-spm")
             ],
             path: "WrapKitCore/Tests",
-            resources: [.process("Resources")]
+            resources: [.process("Resources")],
+            swiftSettings: [.define("WRAPKIT_ESSENTIALS_TESTS")]
         ),
     ]
 )

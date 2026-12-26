@@ -1,3 +1,7 @@
+#if WRAPKIT_PLATFORM_FEATURES
+import WrapKitEssentials
+#endif
+
 import Foundation
 
 #if canImport(AVFoundation)

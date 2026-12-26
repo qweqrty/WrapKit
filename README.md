@@ -2,6 +2,20 @@
 
 SDK privacy declarations and release checks: [docs/PRIVACY.md](docs/PRIVACY.md).
 
+## Swift package products
+
+- `WrapKit` keeps the complete SDK import surface, including `AppPermissions` and media pickers. Existing `import WrapKit` clients continue to use the same public names, including module-qualified names such as `WrapKit.AppPermissions`, after rebuilding.
+- `WrapKitEssentials` contains the common, networking, storage, and UI helpers without `AppPermissions` or the media-picker implementation. Apps that do not use these features should depend on and import this product.
+- `WrapKitPlatformFeatures` adds permission helpers and media pickers and depends on Essentials. Import it explicitly when using these features with Essentials.
+- `WrapKitGame` depends on Essentials in SwiftPM, so game consumers do not acquire platform features transitively. The game API is unchanged.
+- `WrapKitTestUtils` uses Essentials for SwiftPM test helpers.
+
+This split changes the defining Swift module of existing types. It preserves public source calls after rebuilding the package and consumers, but does not preserve ABI, mangled symbols, or module names stored by reflection, serialization, or runtime lookup. SDK tests needing internal declarations use `@testable import WrapKitEssentials` in SwiftPM. The Tuist projects continue to compile the original monolithic `WrapKit` framework; the existing CocoaPods configuration is unchanged and does not expose the new products.
+
+Use only Essentials and Game in a consumer that must omit permission helpers. Adding the complete WrapKit facade or PlatformFeatures to the same app intentionally includes those features again. Verify the actual Release executable and embedded frameworks; source exclusions and `DEAD_CODE_STRIPPING` alone do not establish absence of sensitive APIs.
+
+For the package compatibility regression, run `LegacyWrapKitImportTests` and `GameLanguageStorageTests` on an iOS simulator with the `WrapKit-Package` scheme. The legacy regression binds permission methods without invoking them and checks both unqualified and module-qualified names. It does not grant permissions or exercise a picker UI.
+
 ## Project generation
 
 Run `make project`. The command uses the first working Tuist installation found in `PATH`, including Homebrew and mise shims.

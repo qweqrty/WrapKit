@@ -1,4 +1,8 @@
+#if WRAPKIT_TESTUTILS_ESSENTIALS
+import WrapKitEssentials
+#else
 import WrapKit
+#endif
 import Foundation
 
 public class HTTPClientTaskMock: HTTPClientTask {

@@ -6,7 +6,11 @@
 //
 
 import Foundation
+#if WRAPKIT_TESTUTILS_ESSENTIALS
+import WrapKitEssentials
+#else
 import WrapKit
+#endif
 
 public class HTTPClientSpy: HTTPClient {
     public typealias Result = HTTPClient.Result

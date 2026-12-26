@@ -14,23 +14,9 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "WrapKitDynamic"
-               BuildableName = "WrapKitDynamic"
-               BlueprintName = "WrapKitDynamic"
-               ReferencedContainer = "container:">
-            </BuildableReference>
-         </BuildActionEntry>
-         <BuildActionEntry
-            buildForTesting = "YES"
-            buildForRunning = "YES"
-            buildForProfiling = "YES"
-            buildForArchiving = "YES"
-            buildForAnalyzing = "YES">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "WrapKitStatic"
-               BuildableName = "WrapKitStatic"
-               BlueprintName = "WrapKitStatic"
+               BlueprintIdentifier = "WrapKit"
+               BuildableName = "WrapKit"
+               BlueprintName = "WrapKit"
                ReferencedContainer = "container:">
             </BuildableReference>
          </BuildActionEntry>
@@ -122,9 +108,9 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "WrapKitDynamic"
-            BuildableName = "WrapKitDynamic"
-            BlueprintName = "WrapKitDynamic"
+            BlueprintIdentifier = "WrapKit"
+            BuildableName = "WrapKit"
+            BlueprintName = "WrapKit"
             ReferencedContainer = "container:">
          </BuildableReference>
       </MacroExpansion>

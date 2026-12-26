@@ -1,7 +1,11 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
+#if WRAPKIT_ESSENTIALS_TESTS
+@testable import WrapKitEssentials
+#else
 @testable import WrapKit
+#endif
 
 class MaskingKeyboardTypeTests: XCTestCase {
 

@@ -5,7 +5,11 @@
 //  Created by Urmatbek Marat Uulu on 26/12/25.
 //
 
+#if WRAPKIT_TESTUTILS_ESSENTIALS
+import WrapKitEssentials
+#else
 import WrapKit
+#endif
 import Combine
 
 public final class ServiceSpy<Request, Response>: Service {

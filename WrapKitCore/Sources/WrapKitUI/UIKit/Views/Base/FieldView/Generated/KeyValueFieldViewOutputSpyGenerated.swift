@@ -5,8 +5,12 @@
 // swift-format-ignore-file
 // swiftformat:disable all
 
-#if canImport(WrapKit)
+#if WRAPKIT_ESSENTIALS || WRAPKIT_PLATFORM_FEATURES || canImport(WrapKit)
+#if WRAPKIT_PLATFORM_FEATURES
+import WrapKitEssentials
+#elseif !WRAPKIT_ESSENTIALS
 import WrapKit
+#endif
 #endif
 #if canImport(UIKit)
 import UIKit

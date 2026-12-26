@@ -5,16 +5,22 @@
 // swift-format-ignore-file
 // swiftformat:disable all
 
-#if canImport(WrapKit)
+#if WRAPKIT_ESSENTIALS || WRAPKIT_PLATFORM_FEATURES || canImport(WrapKit)
+#if WRAPKIT_PLATFORM_FEATURES
+import WrapKitEssentials
+#elseif !WRAPKIT_ESSENTIALS
 import WrapKit
+#endif
 #endif
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
 {% for importName in type.allImports %}
+{% if importName != "WrapKit" and importName != "WrapKitEssentials" %}
 #if canImport({{ importName }})
 import {{ importName }}
 #endif
+{% endif %}
 {% endfor %}
 public class {{ type.name }}SwiftUIAdapter{% for associatedType in type.associatedTypes|sortedValuesByKeys %}{% if forloop.first %}<{% endif %}{{ associatedType.name }}: {{ associatedType.typeName }}{% if not forloop.last %}{% if type.associatedTypes.count > 1 %},{% endif %}{% endif %}{% if forloop.last %}>{% endif %}{% endfor %}: ObservableObject, {{ type.name }} {
     {% for variable in type.variables %}

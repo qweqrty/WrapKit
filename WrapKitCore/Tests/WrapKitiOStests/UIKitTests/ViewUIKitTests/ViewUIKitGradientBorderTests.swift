@@ -1,5 +1,9 @@
 import UIKit
+#if WRAPKIT_ESSENTIALS_TESTS
+@testable import WrapKitEssentials
+#else
 @testable import WrapKit
+#endif
 import XCTest
 
 final class ViewUIKitGradientBorderTests: XCTestCase {

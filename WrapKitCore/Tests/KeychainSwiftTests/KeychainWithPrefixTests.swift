@@ -6,7 +6,11 @@
 //
 
 import XCTest
+#if WRAPKIT_ESSENTIALS_TESTS
+@testable import WrapKitEssentials
+#else
 @testable import WrapKit
+#endif
 
 //class KeychainWithPrefixTests: XCTestCase {
 //  

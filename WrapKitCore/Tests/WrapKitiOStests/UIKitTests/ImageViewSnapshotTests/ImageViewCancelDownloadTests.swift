@@ -5,7 +5,11 @@
 //  Created by Ulan Beishenkulov on 16/12/25.
 //
 
+#if WRAPKIT_ESSENTIALS_TESTS
+@testable import WrapKitEssentials
+#else
 @testable import WrapKit
+#endif
 import XCTest
 import WrapKitTestUtils
 

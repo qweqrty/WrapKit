@@ -6,7 +6,11 @@
 //
 
 import Foundation
+#if WRAPKIT_GAME_ESSENTIALS
+import WrapKitEssentials
+#else
 import WrapKit
+#endif
 import GameKit
 import Combine
 

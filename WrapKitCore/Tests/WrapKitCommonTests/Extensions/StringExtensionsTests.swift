@@ -1,6 +1,10 @@
 import Foundation
 import XCTest
+#if WRAPKIT_ESSENTIALS_TESTS
+@testable import WrapKitEssentials
+#else
 @testable import WrapKit
+#endif
 
 final class StringExtensionsTests: XCTestCase {
 
