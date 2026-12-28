@@ -223,7 +223,6 @@ public final class DiffableCollectionViewDataSource<Header, Cell: Hashable, Foot
             ? collectionView.bounds.width
             : collectionView.bounds.height
 
-        // Скролл приходит и до первого display(sections:), а запрос элементов несуществующей секции роняет приложение
         let section = currentEndlessSection(collectionView)
         guard section < collectionView.numberOfSections else { return }
 
