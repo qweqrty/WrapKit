@@ -332,7 +332,6 @@ private final class OTPCellView: UIView {
         applyBorderColor()
     }
 
-    // CGColor не следует за темой, поэтому цвет рамки берём по теме самой ячейки
     private func applyBorderColor() {
         layer.borderColor = borderColor.resolvedColor(with: traitCollection).cgColor
     }

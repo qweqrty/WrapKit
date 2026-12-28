@@ -56,7 +56,6 @@ private extension ChunkedTextFieldBorderTests {
     func apply(theme: UIUserInterfaceStyle, to window: UIWindow) {
         window.overrideUserInterfaceStyle = theme
         window.layoutIfNeeded()
-        // Trait changes reach the subviews on the next run loop pass.
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
 
