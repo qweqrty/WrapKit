@@ -279,6 +279,10 @@ private final class OTPCellView: UIView {
         let label = UILabel(); label.textAlignment = .center; return label
     }()
     
+    private var borderColor: UIColor = .clear {
+        didSet { applyBorderColor() }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         layer.cornerRadius = 12
@@ -308,18 +312,28 @@ private final class OTPCellView: UIView {
         CATransaction.setDisableActions(true)
         if isActive {
             backgroundColor = isError ? colors.errorBackgroundColor : colors.selectedBackgroundColor
-            layer.borderColor = colors.selectedBorderColor.cgColor
+            borderColor = colors.selectedBorderColor
             layer.borderWidth = selectedWidth
         } else if isError {
             backgroundColor = colors.errorBackgroundColor
-            layer.borderColor = colors.errorBorderColor.cgColor
+            borderColor = colors.errorBorderColor
             layer.borderWidth = selectedWidth
         } else {
             backgroundColor = isEnabled ? colors.deselectedBackgroundColor : colors.disabledBackgroundColor
-            layer.borderColor = colors.deselectedBorderColor.cgColor
+            borderColor = colors.deselectedBorderColor
             layer.borderWidth = idleWidth
         }
         CATransaction.commit()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) else { return }
+        applyBorderColor()
+    }
+
+    private func applyBorderColor() {
+        layer.borderColor = borderColor.resolvedColor(with: traitCollection).cgColor
     }
 }
 #endif
