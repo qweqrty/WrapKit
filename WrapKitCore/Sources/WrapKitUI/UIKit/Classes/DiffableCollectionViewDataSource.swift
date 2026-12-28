@@ -223,9 +223,11 @@ public final class DiffableCollectionViewDataSource<Header, Cell: Hashable, Foot
             ? collectionView.bounds.width
             : collectionView.bounds.height
 
-        let maxOffset = pageSize * CGFloat(
-            max(0, collectionView.numberOfItems(inSection: currentEndlessSection(collectionView)) - 1)
-        )
+        // Скролл приходит и до первого display(sections:), а запрос элементов несуществующей секции роняет приложение
+        let section = currentEndlessSection(collectionView)
+        guard section < collectionView.numberOfSections else { return }
+
+        let maxOffset = pageSize * CGFloat(max(0, collectionView.numberOfItems(inSection: section) - 1))
 
         if offset < 0 {
             applyEndlessJump(to: .start, collectionView, isHorizontal, pageSize)
