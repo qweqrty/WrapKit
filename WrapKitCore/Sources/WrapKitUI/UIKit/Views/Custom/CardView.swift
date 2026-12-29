@@ -38,6 +38,7 @@ public struct CardViewPresentableModel: HashableWithReflection {
         public let vStacklayoutMargins: EdgeInsets
         public let hStacklayoutMargins: EdgeInsets
         public let hStackViewDistribution: StackViewDistribution
+        public let hStackViewAlignment: StackViewAlignment
         public let leadingTitleKeyTextColor: Color
         public let titleKeyTextColor: Color
         public let trailingTitleKeyTextColor: Color
@@ -65,6 +66,7 @@ public struct CardViewPresentableModel: HashableWithReflection {
             vStacklayoutMargins: EdgeInsets,
             hStacklayoutMargins: EdgeInsets,
             hStackViewDistribution: StackViewDistribution,
+            hStackViewAlignment: StackViewAlignment = .center,
             leadingTitleKeyTextColor: Color,
             titleKeyTextColor: Color,
             trailingTitleKeyTextColor: Color,
@@ -91,6 +93,7 @@ public struct CardViewPresentableModel: HashableWithReflection {
             self.vStacklayoutMargins = vStacklayoutMargins
             self.hStacklayoutMargins = hStacklayoutMargins
             self.hStackViewDistribution = hStackViewDistribution
+            self.hStackViewAlignment = hStackViewAlignment
             self.leadingTitleKeyTextColor = leadingTitleKeyTextColor
             self.titleKeyTextColor = titleKeyTextColor
             self.trailingTitleKeyTextColor = trailingTitleKeyTextColor
@@ -119,6 +122,7 @@ public struct CardViewPresentableModel: HashableWithReflection {
             vStacklayoutMargins: EdgeInsets,
             hStacklayoutMargins: EdgeInsets,
             hStackViewDistribution: StackViewDistribution,
+            hStackViewAlignment: StackViewAlignment = .center,
             leadingTitleKeyTextColor: Color,
             titleKeyTextColor: Color,
             trailingTitleKeyTextColor: Color,
@@ -146,6 +150,7 @@ public struct CardViewPresentableModel: HashableWithReflection {
                 vStacklayoutMargins: vStacklayoutMargins,
                 hStacklayoutMargins: hStacklayoutMargins,
                 hStackViewDistribution: hStackViewDistribution,
+                hStackViewAlignment: hStackViewAlignment,
                 leadingTitleKeyTextColor: leadingTitleKeyTextColor,
                 titleKeyTextColor: titleKeyTextColor,
                 trailingTitleKeyTextColor: trailingTitleKeyTextColor,
@@ -265,6 +270,7 @@ extension CardView: CardViewOutput {
         hStackView.layoutMargins = style.hStacklayoutMargins.asUIEdgeInsets
         hStackView.spacing = style.hStackViewSpacing
         hStackView.distribution = hStackView.mapDistribution(style.hStackViewDistribution)
+        hStackView.display(alignment: style.hStackViewAlignment)
         titleViews.stackView.spacing = style.stackSpace
         
         leadingTitleViews.keyLabel.font = style.leadingTitleKeyLabelFont
