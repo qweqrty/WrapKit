@@ -24,6 +24,8 @@ public struct HTMLAttributedStringConfig: Hashable {
     public var headIndent: CGFloat?
     public var tailIndent: CGFloat?
 
+    public var trimsTrailingWhitespace: Bool
+
     public init(
         size: CGFloat? = nil,
         weight: Weight? = nil,
@@ -36,7 +38,8 @@ public struct HTMLAttributedStringConfig: Hashable {
         lineBreakMode: LineBreakMode? = nil,
         firstLineHeadIndent: CGFloat? = nil,
         headIndent: CGFloat? = nil,
-        tailIndent: CGFloat? = nil
+        tailIndent: CGFloat? = nil,
+        trimsTrailingWhitespace: Bool = false
     ) {
         self.size = size
         self.weight = weight
@@ -50,6 +53,7 @@ public struct HTMLAttributedStringConfig: Hashable {
         self.firstLineHeadIndent = firstLineHeadIndent
         self.headIndent = headIndent
         self.tailIndent = tailIndent
+        self.trimsTrailingWhitespace = trimsTrailingWhitespace
     }
 
     public static let `default` = HTMLAttributedStringConfig()

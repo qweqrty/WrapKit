@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import WrapKit
+import WrapKit
 
 final class StringExtensionsTests: XCTestCase {
 
@@ -116,5 +116,60 @@ final class StringExtensionsTests: XCTestCase {
 
     func testToDateReturnsNilOnInvalidDateValue() {
         XCTAssertNil("2024-02-30".toDate(dateFormat: "yyyy-MM-dd"))
+    }
+
+    func testIsURLAcceptsHttpsUrl() {
+        XCTAssertTrue("https://example.com/path".isURL)
+    }
+
+    func testIsURLRejectsPlainText() {
+        XCTAssertFalse("just some text".isURL)
+    }
+
+    func testIsURLRejectsEmptyString() {
+        XCTAssertFalse("".isURL)
+    }
+
+    func testExtractUrlReturnsHrefValue() {
+        let html = "<a href=\"https://example.com/faq\">FAQ</a>"
+
+        XCTAssertEqual(html.extractUrl, "https://example.com/faq")
+    }
+
+    func testExtractUrlReturnsEmptyStringWhenNoHref() {
+        XCTAssertEqual("<p>no links here</p>".extractUrl, "")
+    }
+
+    func testReplaceHtmlLinkTagWrapsTextWithSymbol() {
+        let html = "text <a href=\"https://example.com\">link</a> tail"
+
+        XCTAssertEqual(html.replaceHtmlLinkTag(with: "&"), "text &link& tail")
+    }
+
+    func testReplaceHtmlLinkTagLeavesStringWithoutLinksUnchanged() {
+        XCTAssertEqual("no links".replaceHtmlLinkTag(with: "&"), "no links")
+    }
+
+    func testAsHtmlAttributedStringKeepsTrailingNewlineByDefault() {
+        let attributed = "<p>Text</p>".asHtmlAttributedString(config: .default)
+
+        XCTAssertEqual(attributed?.string.hasSuffix("\n"), true)
+    }
+
+    func testAsHtmlAttributedStringTrimsTrailingWhitespaceWhenEnabled() {
+        let config = HTMLAttributedStringConfig(trimsTrailingWhitespace: true)
+        let html = "<ul><li>One</li><li>Two</li></ul><p>&nbsp;</p>\n"
+
+        let attributed = html.asHtmlAttributedString(config: config)
+
+        XCTAssertEqual(attributed?.string.hasSuffix("Two"), true)
+    }
+
+    func testAsHtmlAttributedStringTrimKeepsLeadingAndInnerText() {
+        let config = HTMLAttributedStringConfig(trimsTrailingWhitespace: true)
+
+        let attributed = "<p>First</p><p>Second</p>".asHtmlAttributedString(config: config)
+
+        XCTAssertEqual(attributed?.string, "First\nSecond")
     }
 }
