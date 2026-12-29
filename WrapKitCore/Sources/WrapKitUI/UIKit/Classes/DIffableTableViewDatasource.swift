@@ -123,6 +123,7 @@ public class DiffableTableViewDataSource<Header, Cell: Hashable, Footer>: NSObje
     private var appliedSectionsRevision: UInt64 = 0
     
     private var sections: [TableSection<Header, Cell, Footer>] = []
+    let tapThrottler = TapThrottler()
     
     // MARK: - Initializer
     public init(tableView: UITableView, configureCell: ((UITableView, IndexPath, Cell) -> UITableViewCell)?) {
@@ -206,8 +207,9 @@ public class DiffableTableViewDataSource<Header, Cell: Hashable, Footer>: NSObje
     
     public func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        guard let selectedModel = sections.item(at: indexPath.section)?.cells.item(at: indexPath.row)?.cell else { return }
-        sections.item(at: indexPath.section)?.cells.item(at: indexPath.row)?.onTap?(indexPath, selectedModel)
+        guard let selectedModel = sections.item(at: indexPath.section)?.cells.item(at: indexPath.row)?.cell,
+              let onTap = sections.item(at: indexPath.section)?.cells.item(at: indexPath.row)?.onTap else { return }
+        tapThrottler.perform { onTap(indexPath, selectedModel) }
     }
     
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -298,7 +300,9 @@ extension DiffableTableViewDataSource: TableOutput & HiddableOutput {
                         completion(false)
                         return
                     }
-                    action.onPress?(model)
+                    if let onPress = action.onPress {
+                        self.tapThrottler.perform { onPress(model) }
+                    }
                     completion(true)
                 }
                 if let backgroundColor = action.backgroundColor {
@@ -327,7 +331,9 @@ extension DiffableTableViewDataSource: TableOutput & HiddableOutput {
                         completion(false)
                         return
                     }
-                    action.onPress?(model)
+                    if let onPress = action.onPress {
+                        self.tapThrottler.perform { onPress(model) }
+                    }
                     completion(true)
                 }
                 if let backgroundColor = action.backgroundColor {

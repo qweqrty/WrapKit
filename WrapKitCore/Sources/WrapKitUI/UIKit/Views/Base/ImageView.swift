@@ -351,6 +351,7 @@ open class ImageView: UIImageView {
     public var currentAnimator: UIViewPropertyAnimator?
     public var currentImageEnum: ImageEnum?
     internal var downloadTask: DownloadTask?
+    let tapThrottler = TapThrottler()
 
     open override var image: UIImage? {
         get {
@@ -387,6 +388,7 @@ open class ImageView: UIImageView {
         didSet {
             removeGestureRecognizer(tapGestureRecognizer)
             guard onPress != nil else { return }
+            onPress = tapThrottler.throttled(onPress)
             addGestureRecognizer(tapGestureRecognizer)
         }
     }
@@ -494,7 +496,7 @@ open class ImageView: UIImageView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    @objc private func didTap() {
+    @objc func didTap() {
         onPress?()
     }
 
