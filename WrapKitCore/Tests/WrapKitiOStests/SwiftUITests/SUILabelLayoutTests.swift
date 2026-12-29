@@ -8,6 +8,71 @@ import XCTest
 @MainActor
 @available(iOS 16.0, *)
 final class SUILabelLayoutTests: XCTestCase {
+    func test_attributedText_resolvesDynamicColorFromSwiftUIColorScheme() throws {
+        let color = UIColor { $0.userInterfaceStyle == .dark ? .white : .black }
+        for scheme in [ColorScheme.light, .dark] {
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                let pixel = try attributedTextPixel(
+                    color: color,
+                    scheme: scheme,
+                    current: UITraitCollection(userInterfaceStyle: style)
+                )
+                let expected: [UInt8] = scheme == .dark ? [255, 255, 255, 255] : [0, 0, 0, 255]
+                XCTAssertEqual(pixel, expected, "scheme=\(scheme) current=\(style.rawValue)")
+            }
+        }
+    }
+
+    func test_attributedText_keepsIncreasedContrastVariant() throws {
+        let color = UIColor { $0.accessibilityContrast == .high ? .white : .black }
+        let pixel = try attributedTextPixel(
+            color: color,
+            scheme: .dark,
+            current: UITraitCollection(traitsFrom: [
+                UITraitCollection(userInterfaceStyle: .dark),
+                UITraitCollection(accessibilityContrast: .high)
+            ])
+        )
+        XCTAssertEqual(pixel, [255, 255, 255, 255])
+    }
+
+    private func attributedTextPixel(
+        color: UIColor,
+        scheme: ColorScheme,
+        current: UITraitCollection
+    ) throws -> [UInt8] {
+        let renderer = ImageRenderer(content: CoreTextAttributedLabel(
+            attributedText: NSAttributedString(string: "\u{2588}\u{2588}\u{2588}", attributes: [
+                .font: UIFont.systemFont(ofSize: 40),
+                .foregroundColor: color
+            ]),
+            alignment: .left,
+            usesFoundationLayoutMetrics: false,
+            tapActions: [],
+            contentRevision: 0
+        )
+        .frame(width: 80, height: 48)
+        .environment(\.colorScheme, scheme))
+        var image: CGImage?
+        current.performAsCurrent { image = renderer.cgImage }
+        let rendered = try XCTUnwrap(image)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        try pixel.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(
+                data: bytes.baseAddress,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.translateBy(x: -CGFloat(rendered.width / 2), y: -CGFloat(rendered.height / 2))
+            context.draw(rendered, in: CGRect(x: 0, y: 0, width: rendered.width, height: rendered.height))
+        }
+        return pixel
+    }
+
     @available(iOS 17.0, *)
     func test_attributedCanvasExposesVisibleTextAsStaticTextAndUpdatesIt() throws {
         let adapter = TextOutputSwiftUIAdapter()
