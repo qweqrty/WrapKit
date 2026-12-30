@@ -147,7 +147,13 @@ public struct SUITextInputView: View {
     let cornerStyle: CornerStyle
     var textAlignment: SwiftUI.TextAlignment = .leading
     
-    @FocusState private var nativeFocus: Bool
+    @FocusState private var focusedInput: Bool?
+    @State private var isSwappingSecureInput = false
+
+    private var nativeFocus: Bool {
+        get { focusedInput != nil }
+        nonmutating set { focusedInput = newValue ? isSecureTextEntry : nil }
+    }
     @State private var isInputViewPresented = false
     @State private var pendingNativeText: String?
     
@@ -250,7 +256,12 @@ public struct SUITextInputView: View {
                 beginEditing()
             }
         }
-        .onChange(of: nativeFocus) { focused in
+        .onChange(of: focusedInput) { value in
+            let focused = value != nil
+            if !focused, isSwappingSecureInput {
+                return
+            }
+            isSwappingSecureInput = false
             if focused, hasInputView {
                 nativeFocus = false
                 beginEditing()
@@ -260,6 +271,18 @@ public struct SUITextInputView: View {
         }
         .onChange(of: displayedNativeText) { value in
             nativeTextHandle.replaceText(with: value)
+        }
+        .onChange(of: isSecureTextEntry) { secure in
+            guard isFocused, !hasInputView else { return }
+            isSwappingSecureInput = true
+            focusedInput = secure
+            DispatchQueue.main.async {
+                guard isSwappingSecureInput else { return }
+                isSwappingSecureInput = false
+                if focusedInput == nil {
+                    updateReportedFocus(false)
+                }
+            }
         }
         .onChange(of: isFocused) { focused in
             synchronizeExternalFocus(focused)
@@ -410,10 +433,10 @@ public struct SUITextInputView: View {
         Group {
             if isSecureTextEntry {
                 SecureField("", text: nativeTextBinding)
-                    .focused($nativeFocus)
+                    .focused($focusedInput, equals: true)
             } else {
                 TextField("", text: nativeTextBinding)
-                    .focused($nativeFocus)
+                    .focused($focusedInput, equals: false)
             }
         }
         .background(

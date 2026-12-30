@@ -134,6 +134,7 @@ public struct SUIHKeyValueFieldView: View {
                 lineLimit: valueLineLimit,
                 minimumScaleFactor: valueMinimumScaleFactor
             )
+            .fixedSize(horizontal: true, vertical: true)
             .frame(maxWidth: .infinity, alignment: .trailing)
 
         case (.none, .none):
