@@ -10,13 +10,13 @@ final class NavigationBarUpdateSnapshotTests: XCTestCase {
         let sut = try makeLiveHeader()
         sut.output.display(centerView: .keyValue(.init(.text("OTP"), nil)))
         let style = ButtonStyle(titleColor: .secondaryLabel)
-        sut.output.display(primeTrailingImage: .init(title: "00:30", style: style))
+        sut.output.display(primeTrailingImage: .init(title: "00:30", isGlassEffectEnabled: false, style: style))
         let item = try XCTUnwrap(sut.root.navigationItem.rightBarButtonItem)
         let button = try XCTUnwrap(findView(Button.self, in: item.customView))
         attach(sut.snapshot(), named: "otp_timer_before")
 
         for title in ["00:29", "00:28"] {
-            sut.output.display(primeTrailingImage: .init(title: title, style: style))
+            sut.output.display(primeTrailingImage: .init(title: title, isGlassEffectEnabled: false, style: style))
             XCTAssertTrue(sut.root.navigationItem.rightBarButtonItem === item)
             XCTAssertEqual(button.title(for: .normal), title)
             XCTAssertNil(button.configuration)

@@ -149,4 +149,27 @@ final class StringExtensionsTests: XCTestCase {
     func testReplaceHtmlLinkTagLeavesStringWithoutLinksUnchanged() {
         XCTAssertEqual("no links".replaceHtmlLinkTag(with: "&"), "no links")
     }
+
+    func testAsHtmlAttributedStringKeepsTrailingNewlineByDefault() {
+        let attributed = "<p>Text</p>".asHtmlAttributedString(config: .default)
+
+        XCTAssertEqual(attributed?.string.hasSuffix("\n"), true)
+    }
+
+    func testAsHtmlAttributedStringTrimsTrailingWhitespaceWhenEnabled() {
+        let config = HTMLAttributedStringConfig(trimsTrailingWhitespace: true)
+        let html = "<ul><li>One</li><li>Two</li></ul><p>&nbsp;</p>\n"
+
+        let attributed = html.asHtmlAttributedString(config: config)
+
+        XCTAssertEqual(attributed?.string.hasSuffix("Two"), true)
+    }
+
+    func testAsHtmlAttributedStringTrimKeepsLeadingAndInnerText() {
+        let config = HTMLAttributedStringConfig(trimsTrailingWhitespace: true)
+
+        let attributed = "<p>First</p><p>Second</p>".asHtmlAttributedString(config: config)
+
+        XCTAssertEqual(attributed?.string, "First\nSecond")
+    }
 }

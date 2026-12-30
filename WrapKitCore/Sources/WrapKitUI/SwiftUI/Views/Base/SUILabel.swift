@@ -904,6 +904,13 @@ struct CoreTextAttributedLabel: View {
 
         mutable.removeAttribute(.strikethroughStyle, range: wholeRange)
 
+#if canImport(UIKit) && !os(watchOS)
+        mutable.enumerateAttribute(.foregroundColor, in: wholeRange) { value, range, _ in
+            guard let color = value as? UIColor else { return }
+            mutable.addAttribute(.foregroundColor, value: resolvedUIKitColor(from: color), range: range)
+        }
+#endif
+
         return mutable
     }
 
@@ -1121,7 +1128,10 @@ struct CoreTextAttributedLabel: View {
     private func resolvedUIKitColor(from value: Any) -> UIColor {
         guard let color = value as? UIColor else { return .label }
         let style: UIUserInterfaceStyle = colorScheme == .dark ? .dark : .light
-        return color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+        return color.resolvedColor(with: UITraitCollection(traitsFrom: [
+            .current,
+            UITraitCollection(userInterfaceStyle: style)
+        ]))
     }
 #endif
 
@@ -1309,7 +1319,7 @@ extension NSUnderlineStyle {
             SUILabelView(
                 model: .animated(
                     1.2, 225,
-                    mapToString: { .text($0.asString()) },
+                    mapToString: { .text($0.toAmountString()) },
                     animationStyle: .circle(lineColor: .red),
                     duration: 5,
                     completion: { print("completed") }

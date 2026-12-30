@@ -240,6 +240,7 @@ public final class NavigationItemHeaderOutput: HeaderOutput {
     }
     private var buttons: [Button?] = [nil, nil, nil]
     private var buttonTitleColors: [UIColor?] = [nil, nil, nil]
+    private var buttonImageTintColors: [UIColor?] = [nil, nil, nil]
     private var buttonImages: [UIImage?] = [nil, nil, nil]
     private var buttonEnabled = [true, true, true]
     private func customButton(at index: Int) -> Button {
@@ -514,6 +515,7 @@ public final class NavigationItemHeaderOutput: HeaderOutput {
         if let style = button?.style {
             hasCustomButtonStyle[index] = true
             buttonTitleColors[index] = style.titleColor
+            buttonImageTintColors[index] = style.imageTintColor
         }
         guard let button else {
             buttons[index]?.display(model: nil)
@@ -558,11 +560,11 @@ public final class NavigationItemHeaderOutput: HeaderOutput {
             let custom = customButton(at: index)
             #if os(iOS)
             if #available(iOS 26, *) {
-                let isGlassEffectEnabled = button.isGlassEffectEnabled
-                    ?? (index == 0 ? button.style.map { $0.glassConfiguration != nil } : nil)
-                if isGlassEffectEnabled == false {
+                if button.isGlassEffectEnabled == false {
                     custom.configuration = nil
                 } else if custom.configuration == nil {
+                    // A title set without a configuration would leak into the glass one.
+                    custom.setTitle(nil, for: .normal)
                     custom.configuration = .glass()
                     custom.configuration?.cornerStyle = .capsule
                 }
@@ -620,7 +622,7 @@ public final class NavigationItemHeaderOutput: HeaderOutput {
         #if os(iOS)
         guard #available(iOS 26, *), let button = buttons[index],
               let image = buttonImages[index], image.renderingMode != .alwaysOriginal,
-              let color = primeColor else { return }
+              let color = buttonImageTintColors[index] ?? primeColor else { return }
         // Glass can render template icons in its default monochrome instead of the header tint.
         // Keep the source image so later style/appearance updates can recolor it.
         button.display(image: image.withTintColor(color.resolvedColor(with: button.traitCollection), renderingMode: .alwaysOriginal))
